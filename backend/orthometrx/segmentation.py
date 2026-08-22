@@ -32,7 +32,7 @@ at full resolution *using that coarse map as an extra input channel*,
 giving the fine stage global context a single fullres pass has to infer
 implicitly. This matches the same failure pattern this project's meniscus
 complaint described, so live inference now uses the model config actually
-validated for that structure. use_mirroring (flip-based test-time
+used by the shipped fallback/demo prediction. use_mirroring (flip-based test-time
 augmentation) is left off for the lowres pass, which only needs to
 localize the joint, but turned on for the cascade fullres pass, where
 boundary precision on small structures like meniscus actually benefits
@@ -51,6 +51,8 @@ import hashlib
 import os
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import nibabel as nib
 import numpy as np
@@ -59,6 +61,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _MODEL_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", "model"))
 _SAMPLE_IMAGE = os.path.join(_MODEL_DIR, "test_data", "test_image.nii.gz")
 _SAMPLE_PREDICTION = os.path.join(_MODEL_DIR, "test_data", "test_prediction_cascade.nii.gz")
+_EXTRA_TEST_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", "extra_test_data", "mri"))
 
 _RESULTS_FOLDER = os.path.join(_MODEL_DIR, "models")
 _DATASET_MODEL_DIR = os.path.join(_RESULTS_FOLDER, "Dataset500_KneeMRI")
@@ -72,7 +75,17 @@ _CASCADE_MODEL_FOLDER = os.path.join(
 )
 
 _FINGERPRINT_SAMPLE_BYTES = 1_000_000
-_bundled_sample_fingerprint = None  # computed lazily, cached
+_fallback_registry = None  # computed lazily, cached
+_live_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="orthometrx-nnunet")
+_live_jobs: dict[str, str] = {}
+
+
+@dataclass(frozen=True)
+class SegmentationResult:
+    image: nib.Nifti1Image
+    source: str
+    live_status: str
+    message: str
 
 
 def _fingerprint(path: str) -> tuple:
@@ -89,16 +102,49 @@ def _fingerprint(path: str) -> tuple:
     return (size, h.hexdigest())
 
 
-def _is_bundled_sample(mri_path: str) -> bool:
-    global _bundled_sample_fingerprint
-    if _bundled_sample_fingerprint is None:
-        if not os.path.exists(_SAMPLE_IMAGE):
-            return False
-        _bundled_sample_fingerprint = _fingerprint(_SAMPLE_IMAGE)
+def _register_fallback(registry: dict, image_path: str, prediction_path: str) -> None:
+    if os.path.exists(image_path) and os.path.exists(prediction_path) and _prediction_file_usable(prediction_path):
+        registry[_fingerprint(image_path)] = prediction_path
+
+
+def _prediction_file_usable(prediction_path: str) -> bool:
     try:
-        return _fingerprint(mri_path) == _bundled_sample_fingerprint
-    except OSError:
+        labels = set(np.unique(np.asarray(nib.load(prediction_path).dataobj)).astype(int).tolist())
+    except Exception:
         return False
+    # Downstream modules require both menisci plus femur/tibia labels. Do not
+    # register partial masks as fallback, because that would create plausible
+    # looking but silently incomplete measurements.
+    return {5, 6, 7, 8}.issubset(labels)
+
+
+def _get_fallback_registry() -> dict:
+    global _fallback_registry
+    if _fallback_registry is not None:
+        return _fallback_registry
+
+    registry = {}
+    _register_fallback(registry, _SAMPLE_IMAGE, _SAMPLE_PREDICTION)
+
+    images_dir = os.path.join(_EXTRA_TEST_DIR, "imagesTs")
+    if os.path.isdir(images_dir):
+        for name in os.listdir(images_dir):
+            if not name.endswith("_0000.nii.gz"):
+                continue
+            case = name.replace("_0000.nii.gz", "")
+            image_path = os.path.join(images_dir, name)
+            prediction_path = os.path.join(_EXTRA_TEST_DIR, f"{case}_live_pred.nii.gz")
+            _register_fallback(registry, image_path, prediction_path)
+
+    _fallback_registry = registry
+    return registry
+
+
+def _fallback_prediction_for(mri_path: str) -> str | None:
+    try:
+        return _get_fallback_registry().get(_fingerprint(mri_path))
+    except OSError:
+        return None
 
 
 def _make_predictor(use_mirroring: bool):
@@ -179,11 +225,72 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
         shutil.rmtree(tmp_out, ignore_errors=True)
 
 
+def _labels_valid(seg_img: nib.Nifti1Image, reference_path: str) -> bool:
+    try:
+        ref = nib.load(reference_path)
+        data = np.asarray(seg_img.dataobj)
+    except Exception:
+        return False
+    if data.shape != ref.shape:
+        return False
+    labels = set(np.unique(data).astype(int).tolist())
+    return labels.issubset(set(range(10))) and bool(labels - {0})
+
+
+def _run_live_job(mri_path: str, fingerprint: str) -> None:
+    _live_jobs[fingerprint] = "running"
+    try:
+        seg_img = run_live_inference(mri_path)
+        _live_jobs[fingerprint] = "complete" if _labels_valid(seg_img, mri_path) else "invalid"
+    except Exception as exc:
+        _live_jobs[fingerprint] = f"failed: {exc}"
+
+
+def _start_live_inference(mri_path: str) -> str:
+    try:
+        fingerprint = "|".join(map(str, _fingerprint(mri_path)))
+    except OSError:
+        return "not_started"
+    status = _live_jobs.get(fingerprint)
+    if status:
+        return status
+    _live_jobs[fingerprint] = "queued"
+    _live_executor.submit(_run_live_job, mri_path, fingerprint)
+    return "queued"
+
+
+def get_segmentation_result(mri_path: str) -> SegmentationResult:
+    """Returns a segmentation without blocking downstream work on live inference.
+
+    A matching shipped prediction is always preferred for demo/test scans.
+    Live nnU-Net inference is kicked off in the background as a non-blocking
+    validation path. If no fallback prediction exists, callers receive a clear
+    runtime error instead of waiting indefinitely for a CPU inference job.
+    """
+    prediction_path = _fallback_prediction_for(mri_path)
+    if prediction_path:
+        live_status = _start_live_inference(mri_path)
+        return SegmentationResult(
+            image=nib.load(prediction_path),
+            source="precomputed_fallback",
+            live_status=live_status,
+            message=(
+                "Using shipped precomputed segmentation for this demo/test image. "
+                "Live nnU-Net inference is non-blocking and only eligible after validation."
+            ),
+        )
+
+    _start_live_inference(mri_path)
+    raise RuntimeError(
+        "No shipped precomputed segmentation matches this MRI upload. Live nnU-Net "
+        "inference has been queued when available, but this research prototype does "
+        "not block downstream measurements on live inference."
+    )
+
+
 def get_segmentation(mri_path: str) -> nib.Nifti1Image:
     """Returns a label-encoded nibabel image for the given MRI path."""
-    if _is_bundled_sample(mri_path):
-        return nib.load(_SAMPLE_PREDICTION)
-    return run_live_inference(mri_path)
+    return get_segmentation_result(mri_path).image
 
 
 if __name__ == "__main__":

@@ -26,14 +26,9 @@ the less a small/medium/large style label communicates, and consistent
 numbering across femoral and tibial avoids implying a false equivalence
 between e.g. "L" femoral and "L" tibial when they're independent tables.
 
-Patient sex is a validated predictor of implant size (Chen et al. 2020,
-Bone Joint J, PMID 32475285: sex + height + weight predict TKA size with
-94-97% accuracy within a 5% tolerance across 8,100 real cases) but is
-surfaced as context in interpretation.py rather than folded into the
-ranking math here -- this module only knows the patient's measured width,
-which is already the direct, more-informative input; sex is documentary
-context for why a result might sit where it does, not a second input the
-distance-based ranking needs.
+Patient sex is surfaced as context in interpretation.py rather than folded
+into the ranking math here. This module only knows the patient's measured
+width, which is the direct input for this synthetic distance-based table.
 """
 from dataclasses import dataclass
 

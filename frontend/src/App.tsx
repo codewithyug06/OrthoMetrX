@@ -28,6 +28,13 @@ type ImplantRanking = {
   fit_score_pct: number;
 };
 
+type SummaryResponse = {
+  summary: string;
+  available?: boolean;
+  status?: string;
+  detail?: string;
+};
+
 type MriResult = {
   femur: { ML_mm: number; AP_mm: number };
   tibia: { ML_mm: number; AP_mm: number };
@@ -35,7 +42,12 @@ type MriResult = {
     medial: MeniscusRegions;
     lateral: MeniscusRegions;
   };
-  oa: { probability: number };
+  oa: {
+    probability: number;
+    label?: string;
+    validation_status?: string;
+    overall_mean_meniscus_thickness_mm?: number;
+  };
   interpretation: {
     headline: string;
     oa_score_explanation: {
@@ -49,6 +61,11 @@ type MriResult = {
     bone_geometry_notes: string[];
     scope_note: string;
     sex_note?: string;
+  };
+  segmentation?: {
+    source?: string;
+    live_status?: string;
+    note?: string;
   };
 };
 
@@ -66,6 +83,12 @@ type CtResult = {
     bone_geometry_notes: string[];
     scope_note: string;
     sex_note?: string;
+  };
+  implant_fit_overlay?: {
+    label: string;
+    size_ml_mm: number;
+    fit_score_pct: number;
+    overlay_note: string;
   };
 };
 
@@ -349,9 +372,9 @@ function MriWorkflow() {
     try {
       const resp = await fetch(`${currentCase.apiBase}/summary/${currentCase.id}`, { method: "POST" });
       if (!resp.ok) throw new Error(await readApiError(resp, "/summary"));
-      const body = (await resp.json()) as { summary: string };
-      setSummary(body.summary);
-      setSummaryStatus({ tone: "success", text: "" });
+      const body = (await resp.json()) as SummaryResponse;
+      setSummary(body.summary || "");
+      setSummaryStatus(body.available === false ? { tone: "info", text: body.detail || "Summary unavailable; computed measurements remain available." } : { tone: "success", text: "" });
     } catch (error) {
       setSummaryStatus({ tone: "error", text: `Error: ${messageFromError(error)}` });
     } finally {
@@ -484,9 +507,9 @@ function CtWorkflow() {
     try {
       const resp = await fetch(`${currentCase.apiBase}/summary_ct/${currentCase.id}`, { method: "POST" });
       if (!resp.ok) throw new Error(await readApiError(resp, "/summary_ct"));
-      const body = (await resp.json()) as { summary: string };
-      setSummary(body.summary);
-      setSummaryStatus({ tone: "success", text: "" });
+      const body = (await resp.json()) as SummaryResponse;
+      setSummary(body.summary || "");
+      setSummaryStatus(body.available === false ? { tone: "info", text: body.detail || "Summary unavailable; computed measurements remain available." } : { tone: "success", text: "" });
     } catch (error) {
       setSummaryStatus({ tone: "error", text: `Error: ${messageFromError(error)}` });
     } finally {
@@ -576,14 +599,18 @@ function MriResults({
           title="MRI analysis"
           caseId={id}
           headline={interp.headline}
-          metricLabel="OA heuristic score"
+          metricLabel="Unvalidated OA heuristic"
           metricValue={`${Math.round(result.oa.probability * 100)}%`}
         />
+        <p className="validation-note">
+          {result.oa.label || "Unvalidated research heuristic"}: {result.oa.validation_status || "not trained or cohort-calibrated in this repository"}.
+        </p>
         <div className="compare-grid">
           <CompareStat label="Patient age" value={`${oaExp.age_years.toFixed(0)} yrs`} active={oaExp.dominant_factor === "age"} />
           <CompareStat label="Mean meniscus thickness" value={`${oaExp.thickness_mm.toFixed(1)} mm`} active={oaExp.dominant_factor === "meniscus thickness"} />
         </div>
         <p className="muted-copy">{oaExp.explanation}</p>
+        {result.segmentation?.note ? <p className="muted-copy">{result.segmentation.note}</p> : null}
         <SafetyNotice />
       </section>
 
@@ -647,6 +674,9 @@ function CtResults({
       <DoctorActionBar caseId={id} summary={summary} onReset={onReset} />
       <section className="panel analysis-panel">
         <ClinicalResultHeader title="CT analysis" caseId={id} headline={interp.headline} metricLabel="Best femoral match" metricValue={result.implant.femoral[0]?.label ? `Size ${result.implant.femoral[0].label}` : "Pending"} />
+        <p className="validation-note">
+          Synthetic research/demo implant table. This is not manufacturer data and is not a pre-operative templating recommendation.
+        </p>
         <h2>Femoral implant sizing</h2>
         <ImplantList ranking={result.implant.femoral} />
         <p className="muted-copy">{interp.femoral_sizing_explanation}</p>
@@ -667,9 +697,18 @@ function CtResults({
         text="Plain CT and segmentation overlay views are kept together for quick comparison."
         images={[
           { src: `${apiBase}/image_ct/${id}`, alt: "Plain CT slice", caption: "Plain slice, bone window" },
-          { src: `${apiBase}/segmentation_ct/${id}`, alt: "CT segmentation overlay", caption: "Segmentation overlay" }
+          { src: `${apiBase}/segmentation_ct/${id}`, alt: "CT segmentation overlay", caption: "Segmentation overlay" },
+          ...(result.implant_fit_overlay
+            ? [{ src: `${apiBase}/implant_overlay_ct/${id}`, alt: "Synthetic implant fit overlay", caption: "Synthetic fit overlay" }]
+            : [])
         ]}
       />
+      {result.implant_fit_overlay ? (
+        <section className="panel">
+          <h2>Implant overlay legend</h2>
+          <p className="muted-copy">{result.implant_fit_overlay.overlay_note}</p>
+        </section>
+      ) : null}
 
       <SummaryPanel summary={summary} status={summaryStatus} busy={summaryBusy} onSummary={onSummary} />
 
@@ -814,7 +853,9 @@ function SafetyNotice() {
   return (
     <section className="safety-notice" aria-label="Clinical safety note">
       <Icon name="warning" />
-      <p>AI-assisted measurement output. Use for review support only and confirm against the source study before clinical use.</p>
+      <p>
+        Research prototype only. Not diagnostic, not a substitute for a radiologist or orthopedic surgeon, and not for patient-care decisions without qualified medical supervision.
+      </p>
     </section>
   );
 }

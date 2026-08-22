@@ -58,12 +58,8 @@ CT_SCOPE_NOTE = (
 )
 
 SEX_SIZING_NOTE = (
-    "Patient sex is recorded as {sex}. Sex (along with height and weight) is "
-    "a validated predictor of TKA implant size in real cohorts (Chen et al. "
-    "2020, Bone Joint J: 94-97% size-prediction accuracy within a 5% "
-    "tolerance across 8,100 cases) -- it is not used to adjust the "
-    "measured-width ranking above, since the direct measurement is already "
-    "the more informative input, but it's recorded here as relevant context."
+    "Patient sex is recorded as {sex}. It is shown as case context only and "
+    "is not used to adjust this prototype's measured-width implant ranking."
 )
 
 

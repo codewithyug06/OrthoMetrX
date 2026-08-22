@@ -6,10 +6,8 @@ __pycache__/
 venv/
 *.egg-info/
 
-# Backend runtime state -- per-request uploads and generated PNGs, not source.
-# app.py's own docstring: "Results are kept in in-memory dicts -- fine for
-# local testing, lost on restart." The on-disk copies under data/ are the
-# same kind of transient artifact and regenerate on every /analyze call.
+# Backend runtime state -- per-request uploads, SQLite case cache, and
+# generated PNGs. Source code owns the schema; local runtime data is not source.
 backend/data/
 
 # Env files (secrets)

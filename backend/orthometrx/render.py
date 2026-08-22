@@ -29,6 +29,10 @@ segmentation model already produces these masks; leaving them off the
 overlay silently discarded OA-relevant information that was already
 computed.
 """
+import os
+import tempfile
+
+os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -180,3 +184,77 @@ def render_ct_case(ct_path: str, femur_mask: np.ndarray, tibia_mask, out_image_p
 
     pixel_aspect = axis_info["SI"].spacing_mm / axis_info["AP"].spacing_mm
     _save_slice_pngs(base_norm, masks_2d, CT_OVERLAY_COLORS, out_image_path, out_seg_path, pixel_aspect)
+
+
+def render_ct_implant_fit_overlay(
+    ct_path: str,
+    femur_mask: np.ndarray,
+    implant_fit: dict,
+    femur_measurements: dict,
+    out_path: str,
+) -> dict:
+    """
+    Renders an axial AP x ML footprint overlay for the top femoral candidate.
+
+    The synthetic demo implant table only contains ML width, so the AP
+    footprint uses the patient's measured femoral AP extent. This is a visual
+    fit aid for the research prototype, not real manufacturer templating.
+    """
+    img = nib.load(ct_path)
+    ct_data = np.asarray(img.dataobj)
+    axis_info = get_axis_info(img.affine)
+
+    ct_oriented = _reorient_to_SI_AP_ML(ct_data, axis_info)
+    femur_oriented = _reorient_to_SI_AP_ML(femur_mask, axis_info)
+
+    present_si = np.where(femur_oriented.any(axis=(1, 2)))[0]
+    s = int(present_si[len(present_si) // 2]) if present_si.size else ct_oriented.shape[0] // 2
+    bone = femur_oriented[s, :, :]
+    base_norm = np.clip((ct_oriented[s, :, :].astype(np.float64) + 350) / 1500, 0, 1)
+
+    ap_spacing = axis_info["AP"].spacing_mm
+    ml_spacing = axis_info["ML"].spacing_mm
+    ap_radius_vox = max(1.0, float(femur_measurements["AP_mm"]) / ap_spacing / 2.0)
+    ml_radius_vox = max(1.0, float(implant_fit["size_ml_mm"]) / ml_spacing / 2.0)
+
+    coords = np.argwhere(bone)
+    if coords.size:
+        center_ap, center_ml = coords.mean(axis=0)
+    else:
+        center_ap, center_ml = np.array(bone.shape) / 2.0
+
+    ap_grid, ml_grid = np.ogrid[:bone.shape[0], :bone.shape[1]]
+    implant = (
+        ((ap_grid - center_ap) / ap_radius_vox) ** 2
+        + ((ml_grid - center_ml) / ml_radius_vox) ** 2
+        <= 1.0
+    )
+
+    overlap = implant & bone
+    overhang = implant & ~bone
+    undercoverage = bone & ~implant
+    stripes_a = ((ap_grid + ml_grid) % 12) < 5
+    stripes_b = ((ap_grid - ml_grid) % 12) < 5
+
+    rgb = np.stack([base_norm] * 3, axis=-1)
+    rgb[overlap] = (0.15, 0.85, 0.36)
+    rgb[overhang & stripes_a] = (0.9, 0.18, 0.16)
+    rgb[undercoverage & stripes_b] = (1.0, 0.72, 0.18)
+
+    fig = plt.figure(figsize=(5, 5))
+    plt.imshow(rgb, origin="upper", aspect=ap_spacing / ml_spacing)
+    plt.axis("off")
+    plt.tight_layout(pad=0)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+    return {
+        "label": implant_fit["label"],
+        "size_ml_mm": implant_fit["size_ml_mm"],
+        "fit_score_pct": implant_fit["fit_score_pct"],
+        "overlay_note": (
+            "Synthetic research/demo footprint overlay. Green marks overlap, red hatching marks "
+            "candidate overhang, and amber hatching marks bone undercoverage. AP footprint uses "
+            "the measured femoral AP extent because the demo size table only defines ML width."
+        ),
+    }

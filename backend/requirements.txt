@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-dotenv
+python-multipart
+nibabel
+numpy
+matplotlib
+requests
+pydicom
+dicom2nifti
+torch
+nnunetv2
+TotalSegmentator

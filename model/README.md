@@ -14,60 +14,36 @@ library_name: nnunetv2
 license: mit
 datasets:
 - oai-zib
-metrics:
-- dice_coefficient
-model-index:
-- name: nnU-Net Knee MRI Segmentation
-  results:
-  - task:
-      type: image-segmentation
-      name: Knee MRI Segmentation
-    dataset:
-      type: medical-imaging
-      name: Knee MRI Dataset
-    metrics:
-    - type: dice_coefficient
-      value: 0.906
-      name: Mean Dice Score
-    - type: dice_coefficient
-      value: 0.95
-      name: Bone Structures DSC
-    - type: dice_coefficient  
-      value: 0.86
-      name: Cartilage Structures DSC
-    - type: dice_coefficient
-      value: 0.84
-      name: Meniscus Structures DSC
 ---
 
 # nnU-Net Knee MRI Segmentation
 
 **Automated knee MRI segmentation using nnU-Net cascade architecture for clinical and research applications.**
 
-This model provides accurate segmentation of 9 anatomical structures in knee MRI scans including cartilage, meniscus, and bone components with a mean Dice coefficient of **0.924**.
+This file documents how OrthoMetrX expects the referenced nnU-Net knee model to be installed. The repository does not currently include the model weights or a local validation report, so this app does not publish segmentation accuracy, DSC, AUC, sensitivity, or runtime claims.
 
 ## 🎯 Model Overview
 
 - **Architecture**: nnU-Net cascade (3d_lowres → 3d_cascade_fullres)
 - **Input**: Knee MRI volumes (.nii.gz, .nrrd)
 - **Output**: 9-class segmentation masks
-- **Performance**: 0.906 mean DSC across all structures
-- **Inference Time**: ~80 seconds per volume
+- **Performance**: not locally validated in this repository.
+- **Inference Time**: not benchmarked in this repository.
 
 ## 📊 Segmentation Classes
 
-| Label | Structure | Typical DSC |
-|-------|-----------|-------------|
-| 0 | Background | - |
-| 1 | Patellar cartilage | >0.86 |
-| 2 | Femoral cartilage | >0.86 |
-| 3 | Medial tibial cartilage | >0.86 |
-| 4 | Lateral tibial cartilage | >0.86 |
-| 5 | Medial meniscus | >0.84 |
-| 6 | Lateral meniscus | >0.84 |
-| 7 | Femur bone | >0.95 |
-| 8 | Tibia bone | >0.95 |
-| 9 | Patella bone | >0.95 |
+| Label | Structure |
+|-------|-----------|
+| 0 | Background |
+| 1 | Patellar cartilage |
+| 2 | Femoral cartilage |
+| 3 | Medial tibial cartilage |
+| 4 | Lateral tibial cartilage |
+| 5 | Medial meniscus |
+| 6 | Lateral meniscus |
+| 7 | Femur bone |
+| 8 | Tibia bone |
+| 9 | Patella bone |
 
 ## 🚀 Quick Start
 
@@ -106,7 +82,7 @@ For complete setup with testing and validation:
 
 1. **Clone the inference package**: [nnunet_knee inference code](https://github.com/your-repo/nnunet_knee)
 2. **Download models**: Use the code above or HuggingFace CLI
-3. **Run tests**: Validate with provided test data and DSC metrics
+3. **Run tests**: validate locally before making any performance or clinical claim from this app.
 
 ## 🔬 Technical Details
 
@@ -116,12 +92,8 @@ For complete setup with testing and validation:
 - **Framework**: nnU-Net v2 with PyTorch backend
 - **Preprocessing**: Automatic intensity normalization and resampling
 
-### Performance Metrics
-- **Overall Mean DSC**: 0.906
-- **Cartilage Structures**: 0.86+ DSC (excellent)
-- **Meniscus Structures**: 0.84+ DSC (excellent)  
-- **Bone Structures**: 0.95+ DSC (excellent)
-- **Inference Time**: ~80 seconds per volume
+### Local Validation Status
+No local segmentation validation report is included in this checkout. Do not present performance numbers from this repository until they are computed against a documented validation set.
 
 ### Input Requirements
 - **Format**: NIfTI (.nii.gz) or NRRD (.nrrd)

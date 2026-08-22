@@ -87,7 +87,10 @@ def segment_femur(ct_path: str, output_dir: str, device: str = "cpu") -> tuple:
 def tibia_license_available() -> bool:
     """Checks whether an appendicular_bones-capable license is set up
     (via `totalseg_set_license`), using TotalSegmentator's own check."""
-    from totalsegmentator.config import has_valid_license
+    try:
+        from totalsegmentator.config import has_valid_license
+    except ModuleNotFoundError:
+        return False
 
     status, _ = has_valid_license()
     return status == "yes"

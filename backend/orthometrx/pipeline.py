@@ -19,11 +19,19 @@ from .orientation import get_axis_info
 from .segmentation import get_segmentation
 
 
-def run_analysis(mri_path: str, age_years: float = 60.0, patient_id: str = None, patient_sex: str = None) -> dict:
+def run_analysis(
+    mri_path: str,
+    age_years: float = 60.0,
+    patient_id: str = None,
+    patient_sex: str = None,
+    seg_img=None,
+    segmentation_metadata: dict | None = None,
+) -> dict:
     if patient_id is None:
         patient_id = str(uuid.uuid4())
 
-    seg_img = get_segmentation(mri_path)
+    if seg_img is None:
+        seg_img = get_segmentation(mri_path)
     pred_data = np.asarray(seg_img.dataobj)
     axis_info = get_axis_info(seg_img.affine)
     masks = masks_from_prediction(pred_data)
@@ -49,6 +57,8 @@ def run_analysis(mri_path: str, age_years: float = 60.0, patient_id: str = None,
     oa = {
         "overall_mean_meniscus_thickness_mm": overall_mean_thickness_mm,
         "probability": oa_probability(overall_mean_thickness_mm, age_years),
+        "label": "unvalidated research heuristic",
+        "validation_status": "not trained or cohort-calibrated in this repository",
     }
 
     result = {
@@ -59,6 +69,7 @@ def run_analysis(mri_path: str, age_years: float = 60.0, patient_id: str = None,
         "tibia": tibia,
         "meniscus": meniscus,
         "oa": oa,
+        "segmentation": segmentation_metadata or {},
     }
     result["interpretation"] = interpret_mri_result(result)
     return result

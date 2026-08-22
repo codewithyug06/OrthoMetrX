@@ -125,6 +125,25 @@ def _convert_dicom_zip(upload_bytes: bytes, dest_nifti_path: str) -> str:
 
         try:
             dicom2nifti.dicom_series_to_nifti(series_dir, output_file=dest_nifti_path, reorient_nifti=True)
+        except dicom2nifti.exceptions.ConversionValidationError as e:
+            # Deliberately not caught-and-ignored: dicom2nifti's geometry
+            # checks exist specifically to catch a series whose slice
+            # spacing isn't actually uniform (missing slices, gantry tilt,
+            # a mixed/incomplete export) -- assuming uniform spacing anyway
+            # would silently corrupt the SI-axis mm scale that every
+            # downstream measurement in this pipeline depends on (see this
+            # module's docstring). A hard failure here is the intended,
+            # honest outcome, not a bug to route around; only the message
+            # is translated out of dicom2nifti's internal error codes.
+            code = str(e)
+            if "SLICE_INCREMENT_INCONSISTENT" in code:
+                raise UnsupportedCTUploadError(
+                    "This DICOM series has inconsistent slice spacing (e.g. missing "
+                    "slices, gantry tilt, or a mixed/incomplete export) -- the geometry "
+                    "isn't reliable enough to convert safely. Please re-export the full, "
+                    "unmodified series from the scanner/PACS."
+                ) from e
+            raise UnsupportedCTUploadError(f"This DICOM series failed a geometry validation check ({code}).") from e
         except Exception as e:
             raise UnsupportedCTUploadError(f"Could not convert the uploaded DICOM series: {e}") from e
 

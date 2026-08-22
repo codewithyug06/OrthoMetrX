@@ -32,7 +32,7 @@ computed.
 import os
 import tempfile
 
-os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
+os.environ.setdefault("MPLCONFIGDIR", os.environ.get("ORTHOMETRX_MPLCONFIGDIR", tempfile.gettempdir()))
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

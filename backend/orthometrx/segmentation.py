@@ -58,20 +58,33 @@ import nibabel as nib
 import numpy as np
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-_MODEL_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", "model"))
-_SAMPLE_IMAGE = os.path.join(_MODEL_DIR, "test_data", "test_image.nii.gz")
-_SAMPLE_PREDICTION = os.path.join(_MODEL_DIR, "test_data", "test_prediction_cascade.nii.gz")
-_EXTRA_TEST_DIR = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", "extra_test_data", "mri"))
+_REPO_ROOT = os.path.normpath(os.path.join(_THIS_DIR, "..", ".."))
+_MODEL_DIR = os.environ.get("ORTHOMETRX_MODEL_DIR", os.path.join(_REPO_ROOT, "model"))
+_SAMPLE_IMAGE = os.environ.get("ORTHOMETRX_SAMPLE_IMAGE", os.path.join(_MODEL_DIR, "test_data", "test_image.nii.gz"))
+_SAMPLE_PREDICTION = os.environ.get(
+    "ORTHOMETRX_SAMPLE_PREDICTION",
+    os.path.join(_MODEL_DIR, "test_data", "test_prediction_cascade.nii.gz"),
+)
+_EXTRA_TEST_DIR = os.environ.get("ORTHOMETRX_EXTRA_MRI_DIR", os.path.join(_REPO_ROOT, "extra_test_data", "mri"))
 
-_RESULTS_FOLDER = os.path.join(_MODEL_DIR, "models")
-_DATASET_MODEL_DIR = os.path.join(_RESULTS_FOLDER, "Dataset500_KneeMRI")
+_RESULTS_FOLDER = os.environ.get("nnUNet_results", os.path.join(_MODEL_DIR, "models"))
+_NNUNET_DATASET_NAME = os.environ.get("ORTHOMETRX_NNUNET_DATASET", "Dataset500_KneeMRI")
+_NNUNET_TRAINER_PLANS = os.environ.get("ORTHOMETRX_NNUNET_TRAINER_PLANS", "nnUNetTrainer__nnUNetResEncUNetMPlans")
+_NNUNET_LOWRES_CONFIG = os.environ.get("ORTHOMETRX_NNUNET_LOWRES_CONFIG", "3d_lowres")
+_NNUNET_CASCADE_CONFIG = os.environ.get("ORTHOMETRX_NNUNET_CASCADE_CONFIG", "3d_cascade_fullres")
+_NNUNET_CHECKPOINT = os.environ.get("ORTHOMETRX_NNUNET_CHECKPOINT", "checkpoint_final.pth")
+_NNUNET_FOLDS = tuple(int(fold.strip()) for fold in os.environ.get("ORTHOMETRX_NNUNET_FOLDS", "1").split(",") if fold.strip())
+_NNUNET_DEVICE = os.environ.get("ORTHOMETRX_NNUNET_DEVICE", "cpu")
+_DATASET_MODEL_DIR = os.path.join(_RESULTS_FOLDER, _NNUNET_DATASET_NAME)
 # Two-stage cascade: lowres localizes the joint, cascade fullres refines
 # using that as an extra input channel -- see module docstring for why.
-_LOWRES_MODEL_FOLDER = os.path.join(
-    _DATASET_MODEL_DIR, "nnUNetTrainer__nnUNetResEncUNetMPlans__3d_lowres"
+_LOWRES_MODEL_FOLDER = os.environ.get(
+    "ORTHOMETRX_NNUNET_LOWRES_MODEL_FOLDER",
+    os.path.join(_DATASET_MODEL_DIR, f"{_NNUNET_TRAINER_PLANS}__{_NNUNET_LOWRES_CONFIG}"),
 )
-_CASCADE_MODEL_FOLDER = os.path.join(
-    _DATASET_MODEL_DIR, "nnUNetTrainer__nnUNetResEncUNetMPlans__3d_cascade_fullres"
+_CASCADE_MODEL_FOLDER = os.environ.get(
+    "ORTHOMETRX_NNUNET_CASCADE_MODEL_FOLDER",
+    os.path.join(_DATASET_MODEL_DIR, f"{_NNUNET_TRAINER_PLANS}__{_NNUNET_CASCADE_CONFIG}"),
 )
 
 _FINGERPRINT_SAMPLE_BYTES = 1_000_000
@@ -156,7 +169,7 @@ def _make_predictor(use_mirroring: bool):
         use_gaussian=True,
         use_mirroring=use_mirroring,
         perform_everything_on_device=False,
-        device=torch.device("cpu"),
+        device=torch.device(_NNUNET_DEVICE),
         verbose=False,
         verbose_preprocessing=False,
         allow_tqdm=False,
@@ -188,7 +201,7 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
         # isn't worth it here.
         lowres_predictor = _make_predictor(use_mirroring=False)
         lowres_predictor.initialize_from_trained_model_folder(
-            _LOWRES_MODEL_FOLDER, use_folds=(1,), checkpoint_name="checkpoint_final.pth"
+            _LOWRES_MODEL_FOLDER, use_folds=_NNUNET_FOLDS, checkpoint_name=_NNUNET_CHECKPOINT
         )
         lowres_predictor.predict_from_files(
             tmp_in, tmp_lowres_out,
@@ -201,7 +214,7 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
         # end up in the reported measurements.
         cascade_predictor = _make_predictor(use_mirroring=True)
         cascade_predictor.initialize_from_trained_model_folder(
-            _CASCADE_MODEL_FOLDER, use_folds=(1,), checkpoint_name="checkpoint_final.pth"
+            _CASCADE_MODEL_FOLDER, use_folds=_NNUNET_FOLDS, checkpoint_name=_NNUNET_CHECKPOINT
         )
         cascade_predictor.predict_from_files(
             tmp_in, tmp_out,

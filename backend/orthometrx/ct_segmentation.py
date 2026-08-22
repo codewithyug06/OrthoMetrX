@@ -21,6 +21,7 @@ import numpy as np
 FEMUR_ROI = ["femur_left", "femur_right"]
 TIBIA_TASK = "appendicular_bones"
 TIBIA_ROI = ["tibia"]
+DEFAULT_DEVICE = os.environ.get("ORTHOMETRX_TOTALSEG_DEVICE", "cpu")
 
 
 class NoFemurFoundError(RuntimeError):
@@ -61,7 +62,7 @@ def _select_single_side(side_masks: dict) -> np.ndarray:
     return max(non_empty.values(), key=lambda m: m.sum())
 
 
-def segment_femur(ct_path: str, output_dir: str, device: str = "cpu") -> tuple:
+def segment_femur(ct_path: str, output_dir: str, device: str | None = None) -> tuple:
     """
     Runs TotalSegmentator's free `total` task restricted to the femur ROIs.
     Returns (femur_mask, reference_nifti_image) where reference_nifti_image
@@ -75,7 +76,7 @@ def segment_femur(ct_path: str, output_dir: str, device: str = "cpu") -> tuple:
         output=output_dir,
         task="total",
         roi_subset=FEMUR_ROI,
-        device=device,
+        device=device or DEFAULT_DEVICE,
         quiet=True,
     )
     side_masks = _load_side_masks(output_dir, FEMUR_ROI)
@@ -96,7 +97,7 @@ def tibia_license_available() -> bool:
     return status == "yes"
 
 
-def segment_tibia(ct_path: str, output_dir: str, device: str = "cpu") -> np.ndarray:
+def segment_tibia(ct_path: str, output_dir: str, device: str | None = None) -> np.ndarray:
     """Runs the licensed appendicular_bones task for tibia. Raises if the
     license isn't set up -- callers should treat this as optional/bonus."""
     from totalsegmentator.python_api import totalsegmentator
@@ -107,7 +108,7 @@ def segment_tibia(ct_path: str, output_dir: str, device: str = "cpu") -> np.ndar
         output=output_dir,
         task=TIBIA_TASK,
         roi_subset=TIBIA_ROI,
-        device=device,
+        device=device or DEFAULT_DEVICE,
         quiet=True,
     )
     side_masks = _load_side_masks(output_dir, TIBIA_ROI)
@@ -116,13 +117,14 @@ def segment_tibia(ct_path: str, output_dir: str, device: str = "cpu") -> np.ndar
     return side_masks["tibia"]
 
 
-def get_ct_bones(ct_path: str, output_dir: str, device: str = "cpu") -> dict:
+def get_ct_bones(ct_path: str, output_dir: str, device: str | None = None) -> dict:
     """
     Returns {"masks": {"femur": bool_array, "tibia": bool_array | None},
     "reference_image": nib.Nifti1Image}. Tibia is None (not an error) when
     the appendicular_bones license isn't available -- the femur-only result
     is still complete and usable on its own (see module docstring).
     """
+    device = device or DEFAULT_DEVICE
     femur_mask, ref_img = segment_femur(ct_path, os.path.join(output_dir, "femur"), device=device)
     masks = {"femur": femur_mask, "tibia": None}
 

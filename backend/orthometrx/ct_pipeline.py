@@ -12,6 +12,7 @@ crop_to_distal_segment's docstring in measurements.py for why: a
 general-purpose CT segmenter returns the whole femur, not a knee-local
 crop, and the bounding box needs a local region to mean anything.
 """
+import os
 import tempfile
 import uuid
 
@@ -30,7 +31,8 @@ from .orientation import get_axis_info
 # still short enough, relative to a ~400mm+ whole femur, that shaft-angle
 # drift over that short a segment stays negligible next to the ~55-95mm
 # widths being measured.
-DISTAL_FEMUR_SEGMENT_MM = 90.0
+DISTAL_FEMUR_SEGMENT_MM = float(os.environ.get("ORTHOMETRX_DISTAL_FEMUR_SEGMENT_MM", "90.0"))
+DEFAULT_CT_DEVICE = os.environ.get("ORTHOMETRX_TOTALSEG_DEVICE", "cpu")
 
 
 def analyze_from_bones(bones: dict, patient_id: str = None, patient_sex: str = None) -> dict:
@@ -77,9 +79,9 @@ def analyze_from_bones(bones: dict, patient_id: str = None, patient_sex: str = N
     return result
 
 
-def run_ct_analysis(ct_path: str, patient_id: str = None, patient_sex: str = None, device: str = "cpu") -> dict:
+def run_ct_analysis(ct_path: str, patient_id: str = None, patient_sex: str = None, device: str | None = None) -> dict:
     with tempfile.TemporaryDirectory(prefix="ct_seg_") as tmp_out:
-        bones = get_ct_bones(ct_path, tmp_out, device=device)
+        bones = get_ct_bones(ct_path, tmp_out, device=device or DEFAULT_CT_DEVICE)
     return analyze_from_bones(bones, patient_id=patient_id, patient_sex=patient_sex)
 
 

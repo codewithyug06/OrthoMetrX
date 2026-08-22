@@ -48,21 +48,28 @@ from orthometrx.summary import generate_narrative_summary
 # docstring for why central alone isn't enough to show the meniscus).
 MRI_VIEWS = ("central", "medial", "lateral")
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-CT_UPLOAD_DIR = os.path.join(DATA_DIR, "ct_uploads")
-DB_PATH = os.path.join(DATA_DIR, "orthometrx.sqlite3")
+_BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("ORTHOMETRX_DATA_DIR", os.path.join(_BACKEND_DIR, "data"))
+UPLOAD_DIR = os.environ.get("ORTHOMETRX_UPLOAD_DIR", os.path.join(DATA_DIR, "uploads"))
+CT_UPLOAD_DIR = os.environ.get("ORTHOMETRX_CT_UPLOAD_DIR", os.path.join(DATA_DIR, "ct_uploads"))
+DB_PATH = os.environ.get("ORTHOMETRX_DB_PATH", os.path.join(DATA_DIR, "orthometrx.sqlite3"))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(CT_UPLOAD_DIR, exist_ok=True)
 init_db(DB_PATH)
 
 app = FastAPI(title="OrthoMetrX")
 
-# Dev-only: the bare test frontend may be opened from file:// or a different
-# localhost port, so allow all origins. Do not ship this to production.
+
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("ORTHOMETRX_CORS_ORIGINS", "*").strip()
+    if raw == "*":
+        return ["*"]
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )

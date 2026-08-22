@@ -13,8 +13,10 @@ import os
 
 import requests
 
-FEATHERLESS_API_URL = "https://api.featherless.ai/v1/chat/completions"
+FEATHERLESS_API_URL = os.environ.get("FEATHERLESS_API_URL", "https://api.featherless.ai/v1/chat/completions")
 FEATHERLESS_MODEL = os.environ.get("FEATHERLESS_MODEL", "Qwen/Qwen2.5-7B-Instruct")
+FEATHERLESS_MAX_TOKENS = int(os.environ.get("FEATHERLESS_MAX_TOKENS", "350"))
+FEATHERLESS_TIMEOUT_SECONDS = float(os.environ.get("FEATHERLESS_TIMEOUT_SECONDS", "45"))
 
 _SYSTEM_PROMPT = (
     "You summarize research-prototype knee imaging analysis results for a "
@@ -47,10 +49,10 @@ def generate_narrative_summary(result: dict) -> str:
                 {"role": "system", "content": _SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
-            "max_tokens": 350,
+            "max_tokens": FEATHERLESS_MAX_TOKENS,
             "temperature": 0.2,
         },
-        timeout=45,
+        timeout=FEATHERLESS_TIMEOUT_SECONDS,
     )
     resp.raise_for_status()
     data = resp.json()

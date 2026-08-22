@@ -33,13 +33,13 @@ from fastapi.responses import FileResponse
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-from knee_ai.ct_ingest import UnsupportedCTUploadError, ensure_ct_nifti
-from knee_ai.ct_pipeline import analyze_from_bones
-from knee_ai.ct_segmentation import NoFemurFoundError, get_ct_bones
-from knee_ai.pipeline import run_analysis
-from knee_ai.render import render_case, render_ct_case
-from knee_ai.segmentation import get_segmentation
-from knee_ai.summary import generate_narrative_summary
+from orthometrx.ct_ingest import UnsupportedCTUploadError, ensure_ct_nifti
+from orthometrx.ct_pipeline import analyze_from_bones
+from orthometrx.ct_segmentation import NoFemurFoundError, get_ct_bones
+from orthometrx.pipeline import run_analysis
+from orthometrx.render import render_case, render_ct_case
+from orthometrx.segmentation import get_segmentation
+from orthometrx.summary import generate_narrative_summary
 
 # The three MRI slice views render.py produces (see render.py's module
 # docstring for why central alone isn't enough to show the meniscus).
@@ -51,7 +51,7 @@ CT_UPLOAD_DIR = os.path.join(DATA_DIR, "ct_uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(CT_UPLOAD_DIR, exist_ok=True)
 
-app = FastAPI(title="Knee MRI Analysis (research prototype)")
+app = FastAPI(title="OrthoMetrX")
 
 # Dev-only: the bare test frontend may be opened from file:// or a different
 # localhost port, so allow all origins. Do not ship this to production.

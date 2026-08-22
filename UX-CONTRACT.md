@@ -14,17 +14,23 @@ The frontend has two preserved clinical research workflows: MRI meniscus and OA 
 - API failures show inline recoverable errors with the backend detail when available.
 - Successful analysis reveals results in the same tab without navigating away.
 - Summary generation is optional, disabled while running, and failure is shown inline.
+- Upload, fetch, complete, and error stages are visible in the upload column without changing the API lifecycle.
+- Completed cases expose local review actions: print, copy generated summary when present, download currently selected image, and start a new case.
 
 ## Controls
 - Native file input and native select are accepted for this prototype because platform-owned picker behavior is acceptable.
 - Advanced API base URL fields remain available for local and deployment testing, but they are secondary to the main clinical workflow.
 - All actions use native buttons. Navigational actions use anchors or router links.
+- Scan viewer controls may change presentation only: selected/compare mode, zoom, overlay opacity, and selected image thumbnail. They must reuse existing image URLs and must not create new clinical outputs.
 
 ## Canonical UI Map
 | Capability | Canonical owner | Source of truth | Allowed variants | Verification |
 |---|---|---|---|---|
 | Select/Listbox | Native select controls | UX-CONTRACT.md | native | keyboard and form smoke checks |
 | Form | Workspace upload forms | UX-CONTRACT.md | MRI upload, CT upload | missing-file, busy, error, success checks |
+| Analysis progress | Upload column progress steps | UX-CONTRACT.md | MRI, CT | upload, fetch, complete, error checks |
+| Review action bar | Completed result action bar | UX-CONTRACT.md | MRI, CT | print/copy/new-case smoke checks |
+| Scan viewer | Result image viewer | UX-CONTRACT.md | MRI slice set, CT slice set | selected, compare, zoom, opacity, download checks |
 | Scrollbar | Global application stylesheet | DESIGN.md | document, raw JSON panels | computed style and browser preview |
 
 ## Accessibility

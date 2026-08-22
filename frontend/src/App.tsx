@@ -9,6 +9,7 @@ type Status = {
 };
 
 type Sex = "" | "female" | "male";
+type AnalysisStage = "idle" | "uploading" | "fetching" | "complete" | "error";
 
 type NumberPair = {
   mean_mm: number;
@@ -281,22 +282,36 @@ function MriWorkflow() {
   const [age, setAge] = useState("60");
   const [sex, setSex] = useState<Sex>("");
   const [status, setStatus] = useState<Status>({ tone: "idle", text: "" });
+  const [stage, setStage] = useState<AnalysisStage>("idle");
   const [busy, setBusy] = useState(false);
   const [currentCase, setCurrentCase] = useState<MriCase | null>(null);
   const [summary, setSummary] = useState("");
   const [summaryStatus, setSummaryStatus] = useState<Status>({ tone: "idle", text: "" });
   const [summaryBusy, setSummaryBusy] = useState(false);
+  const [uploadKey, setUploadKey] = useState(0);
+
+  function resetCase() {
+    setCurrentCase(null);
+    setSummary("");
+    setSummaryStatus({ tone: "idle", text: "" });
+    setStatus({ tone: "idle", text: "" });
+    setStage("idle");
+    setFile(null);
+    setUploadKey((value) => value + 1);
+  }
 
   async function analyze() {
     if (!file) {
       setStatus({ tone: "error", text: "Pick a .nii.gz MRI file first." });
+      setStage("error");
       return;
     }
 
     setBusy(true);
     setCurrentCase(null);
     setSummary("");
-    setStatus({ tone: "info", text: "Uploading and analyzing. New scans may take a while." });
+    setStage("uploading");
+    setStatus({ tone: "info", text: "Uploading MRI study and starting analysis. New scans may take a while." });
 
     try {
       const base = normalizeApiBase(apiBase);
@@ -309,14 +324,17 @@ function MriWorkflow() {
       if (!analyzeResp.ok) throw new Error(await readApiError(analyzeResp, "/analyze"));
       const { id } = (await analyzeResp.json()) as { id: string };
 
+      setStage("fetching");
       setStatus({ tone: "info", text: `Case ${id} received. Fetching results.` });
       const resultResp = await fetch(`${base}/results/${id}`);
       if (!resultResp.ok) throw new Error(await readApiError(resultResp, "/results"));
       const result = (await resultResp.json()) as MriResult;
 
       setCurrentCase({ id, result, apiBase: base });
+      setStage("complete");
       setStatus({ tone: "success", text: "Analysis complete." });
     } catch (error) {
+      setStage("error");
       setStatus({ tone: "error", text: `Error: ${messageFromError(error)}` });
     } finally {
       setBusy(false);
@@ -345,8 +363,14 @@ function MriWorkflow() {
     <div className="workflow-grid">
       <section className="panel upload-panel">
         <PanelHeader icon={<Icon name="upload" />} title="MRI upload" text="Soft tissue analysis for meniscus and OA heuristic review." />
+        <CaseSummaryCard
+          modality="MRI"
+          fileName={file?.name}
+          caseId={currentCase?.id}
+          details={[`Age ${age || "not set"}`, sex ? capitalize(sex) : "Sex unspecified"]}
+        />
         <Field label="MRI file (.nii.gz)" htmlFor="mri-file">
-          <input id="mri-file" type="file" accept=".nii.gz,.gz" onChange={(event) => setFile(event.target.files?.[0] || null)} />
+          <input key={uploadKey} id="mri-file" type="file" accept=".nii.gz,.gz" onChange={(event) => setFile(event.target.files?.[0] || null)} />
         </Field>
         <Field label="Patient age (years)" htmlFor="mri-age">
           <input id="mri-age" type="number" min="0" max="120" value={age} onChange={(event) => setAge(event.target.value)} />
@@ -359,20 +383,28 @@ function MriWorkflow() {
           </select>
         </Field>
         <details className="advanced-settings">
-          <summary>Advanced API settings</summary>
+          <summary>Connection settings</summary>
           <Field label="API base URL" htmlFor="mri-api-base">
             <input id="mri-api-base" type="text" value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
           </Field>
         </details>
         <button className="button button-primary button-wide" disabled={busy} onClick={analyze}>
-          {busy ? "Analyzing" : "Upload and analyze"}
+          {busy ? "Analysis running" : "Upload and analyze"}
         </button>
+        <AnalysisProgress stage={stage} />
         <StatusMessage status={status} />
       </section>
 
       <section className="result-column" aria-live="polite">
         {currentCase ? (
-          <MriResults currentCase={currentCase} summary={summary} summaryStatus={summaryStatus} summaryBusy={summaryBusy} onSummary={generateSummary} />
+          <MriResults
+            currentCase={currentCase}
+            summary={summary}
+            summaryStatus={summaryStatus}
+            summaryBusy={summaryBusy}
+            onSummary={generateSummary}
+            onReset={resetCase}
+          />
         ) : (
           <EmptyResult title="MRI results appear here" text="Upload a knee MRI study to review scores, findings, measurements, slice views, and raw JSON." />
         )}
@@ -386,22 +418,36 @@ function CtWorkflow() {
   const [file, setFile] = useState<File | null>(null);
   const [sex, setSex] = useState<Sex>("");
   const [status, setStatus] = useState<Status>({ tone: "idle", text: "" });
+  const [stage, setStage] = useState<AnalysisStage>("idle");
   const [busy, setBusy] = useState(false);
   const [currentCase, setCurrentCase] = useState<CtCase | null>(null);
   const [summary, setSummary] = useState("");
   const [summaryStatus, setSummaryStatus] = useState<Status>({ tone: "idle", text: "" });
   const [summaryBusy, setSummaryBusy] = useState(false);
+  const [uploadKey, setUploadKey] = useState(0);
+
+  function resetCase() {
+    setCurrentCase(null);
+    setSummary("");
+    setSummaryStatus({ tone: "idle", text: "" });
+    setStatus({ tone: "idle", text: "" });
+    setStage("idle");
+    setFile(null);
+    setUploadKey((value) => value + 1);
+  }
 
   async function analyze() {
     if (!file) {
       setStatus({ tone: "error", text: "Pick a .nii.gz CT file or DICOM .zip first." });
+      setStage("error");
       return;
     }
 
     setBusy(true);
     setCurrentCase(null);
     setSummary("");
-    setStatus({ tone: "info", text: "Uploading and segmenting. CT processing may take a minute." });
+    setStage("uploading");
+    setStatus({ tone: "info", text: "Uploading CT study and starting segmentation. CT processing may take a minute." });
 
     try {
       const base = normalizeApiBase(apiBase);
@@ -413,14 +459,17 @@ function CtWorkflow() {
       if (!analyzeResp.ok) throw new Error(await readApiError(analyzeResp, "/analyze_ct"));
       const { id } = (await analyzeResp.json()) as { id: string };
 
+      setStage("fetching");
       setStatus({ tone: "info", text: `Case ${id} received. Fetching results.` });
       const resultResp = await fetch(`${base}/results_ct/${id}`);
       if (!resultResp.ok) throw new Error(await readApiError(resultResp, "/results_ct"));
       const result = (await resultResp.json()) as CtResult;
 
       setCurrentCase({ id, result, apiBase: base });
+      setStage("complete");
       setStatus({ tone: "success", text: "Analysis complete." });
     } catch (error) {
+      setStage("error");
       setStatus({ tone: "error", text: `Error: ${messageFromError(error)}` });
     } finally {
       setBusy(false);
@@ -449,8 +498,14 @@ function CtWorkflow() {
     <div className="workflow-grid">
       <section className="panel upload-panel">
         <PanelHeader icon={<Icon name="upload" />} title="CT upload" text="Bone geometry and implant sizing analysis." />
+        <CaseSummaryCard
+          modality="CT"
+          fileName={file?.name}
+          caseId={currentCase?.id}
+          details={[sex ? capitalize(sex) : "Sex unspecified", "NIfTI or DICOM zip"]}
+        />
         <Field label="CT file (.nii.gz, .nii, .gz, or DICOM .zip)" htmlFor="ct-file">
-          <input id="ct-file" type="file" accept=".nii.gz,.gz,.nii,.zip" onChange={(event) => setFile(event.target.files?.[0] || null)} />
+          <input key={uploadKey} id="ct-file" type="file" accept=".nii.gz,.gz,.nii,.zip" onChange={(event) => setFile(event.target.files?.[0] || null)} />
         </Field>
         <p className="field-note">
           Real scanner CT exports are often DICOM folders. Zip the folder and upload the `.zip` for server-side conversion.
@@ -463,20 +518,28 @@ function CtWorkflow() {
           </select>
         </Field>
         <details className="advanced-settings">
-          <summary>Advanced API settings</summary>
+          <summary>Connection settings</summary>
           <Field label="API base URL" htmlFor="ct-api-base">
             <input id="ct-api-base" type="text" value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
           </Field>
         </details>
         <button className="button button-primary button-wide" disabled={busy} onClick={analyze}>
-          {busy ? "Analyzing" : "Upload and analyze"}
+          {busy ? "Analysis running" : "Upload and analyze"}
         </button>
+        <AnalysisProgress stage={stage} />
         <StatusMessage status={status} />
       </section>
 
       <section className="result-column" aria-live="polite">
         {currentCase ? (
-          <CtResults currentCase={currentCase} summary={summary} summaryStatus={summaryStatus} summaryBusy={summaryBusy} onSummary={generateSummary} />
+          <CtResults
+            currentCase={currentCase}
+            summary={summary}
+            summaryStatus={summaryStatus}
+            summaryBusy={summaryBusy}
+            onSummary={generateSummary}
+            onReset={resetCase}
+          />
         ) : (
           <EmptyResult title="CT results appear here" text="Upload a CT study to review implant rankings, bone geometry, slice views, and raw JSON." />
         )}
@@ -490,13 +553,15 @@ function MriResults({
   summary,
   summaryStatus,
   summaryBusy,
-  onSummary
+  onSummary,
+  onReset
 }: {
   currentCase: MriCase;
   summary: string;
   summaryStatus: Status;
   summaryBusy: boolean;
   onSummary: () => void;
+  onReset: () => void;
 }) {
   const { result, id, apiBase } = currentCase;
   const interp = result.interpretation;
@@ -505,18 +570,21 @@ function MriResults({
 
   return (
     <div className="result-stack">
+      <DoctorActionBar caseId={id} summary={summary} onReset={onReset} />
       <section className="panel analysis-panel">
-        <PanelHeader icon={<Icon name="chart" />} title="MRI analysis" text={`Case ${id}`} />
-        <p className="clinical-headline">{interp.headline}</p>
-        <div className="metric-highlight">
-          <span>OA heuristic score</span>
-          <strong>{Math.round(result.oa.probability * 100)}%</strong>
-        </div>
+        <ClinicalResultHeader
+          title="MRI analysis"
+          caseId={id}
+          headline={interp.headline}
+          metricLabel="OA heuristic score"
+          metricValue={`${Math.round(result.oa.probability * 100)}%`}
+        />
         <div className="compare-grid">
           <CompareStat label="Patient age" value={`${oaExp.age_years.toFixed(0)} yrs`} active={oaExp.dominant_factor === "age"} />
           <CompareStat label="Mean meniscus thickness" value={`${oaExp.thickness_mm.toFixed(1)} mm`} active={oaExp.dominant_factor === "meniscus thickness"} />
         </div>
         <p className="muted-copy">{oaExp.explanation}</p>
+        <SafetyNotice />
       </section>
 
       <section className="panel">
@@ -527,7 +595,7 @@ function MriResults({
         <p className="muted-copy">{interp.compartment_comparison}</p>
       </section>
 
-      <ImageGrid
+      <ImageViewer
         title="Slice views"
         text="Three sagittal views are shown so central bone alignment and medial or lateral meniscus tissue can be inspected separately."
         images={[
@@ -560,13 +628,15 @@ function CtResults({
   summary,
   summaryStatus,
   summaryBusy,
-  onSummary
+  onSummary,
+  onReset
 }: {
   currentCase: CtCase;
   summary: string;
   summaryStatus: Status;
   summaryBusy: boolean;
   onSummary: () => void;
+  onReset: () => void;
 }) {
   const { result, id, apiBase } = currentCase;
   const interp = result.interpretation;
@@ -574,12 +644,13 @@ function CtResults({
 
   return (
     <div className="result-stack">
+      <DoctorActionBar caseId={id} summary={summary} onReset={onReset} />
       <section className="panel analysis-panel">
-        <PanelHeader icon={<Icon name="chart" />} title="CT analysis" text={`Case ${id}`} />
-        <p className="clinical-headline">{interp.headline}</p>
+        <ClinicalResultHeader title="CT analysis" caseId={id} headline={interp.headline} metricLabel="Best femoral match" metricValue={result.implant.femoral[0]?.label ? `Size ${result.implant.femoral[0].label}` : "Pending"} />
         <h2>Femoral implant sizing</h2>
         <ImplantList ranking={result.implant.femoral} />
         <p className="muted-copy">{interp.femoral_sizing_explanation}</p>
+        <SafetyNotice />
       </section>
 
       <section className="panel">
@@ -591,7 +662,7 @@ function CtResults({
         )}
       </section>
 
-      <ImageGrid
+      <ImageViewer
         title="Slice views"
         text="Plain CT and segmentation overlay views are kept together for quick comparison."
         images={[
@@ -632,6 +703,119 @@ function PanelHeader({ icon, title, text }: { icon: ReactNode; title: string; te
         <p>{text}</p>
       </div>
     </div>
+  );
+}
+
+function CaseSummaryCard({
+  modality,
+  fileName,
+  caseId,
+  details
+}: {
+  modality: string;
+  fileName?: string;
+  caseId?: string;
+  details: string[];
+}) {
+  return (
+    <section className="case-summary-card" aria-label={`${modality} case summary`}>
+      <div>
+        <span className="case-label">{modality} case</span>
+        <strong>{caseId ? `Case ${caseId}` : "No active case"}</strong>
+      </div>
+      <p>{fileName || "Choose a study file to begin."}</p>
+      <div className="case-meta">
+        {details.map((detail) => (
+          <span key={detail}>{detail}</span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AnalysisProgress({ stage }: { stage: AnalysisStage }) {
+  const steps: Array<[AnalysisStage, string]> = [
+    ["uploading", "Upload"],
+    ["fetching", "Fetch result"],
+    ["complete", "Ready"]
+  ];
+  const activeIndex = stage === "idle" || stage === "error" ? -1 : steps.findIndex(([step]) => step === stage);
+
+  return (
+    <ol className={`analysis-progress ${stage}`} aria-label="Analysis progress">
+      {steps.map(([step, label], index) => (
+        <li key={step} className={index <= activeIndex ? "done" : ""}>
+          <span>{index + 1}</span>
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function DoctorActionBar({ caseId, summary, onReset }: { caseId: string; summary: string; onReset: () => void }) {
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copySummary() {
+    if (!summary) return;
+    await navigator.clipboard.writeText(summary);
+    setCopyStatus("Summary copied.");
+    window.setTimeout(() => setCopyStatus(""), 2200);
+  }
+
+  return (
+    <section className="doctor-action-bar" aria-label="Doctor actions">
+      <div>
+        <span className="case-label">Review actions</span>
+        <strong>Case {caseId}</strong>
+      </div>
+      <div className="doctor-actions">
+        <button className="button button-secondary" onClick={() => window.print()}>
+          Print
+        </button>
+        <button className="button button-secondary" disabled={!summary} onClick={copySummary}>
+          Copy summary
+        </button>
+        <button className="button button-secondary" onClick={onReset}>
+          Start new case
+        </button>
+      </div>
+      <p className="status-message success" aria-live="polite">{copyStatus}</p>
+    </section>
+  );
+}
+
+function ClinicalResultHeader({
+  title,
+  caseId,
+  headline,
+  metricLabel,
+  metricValue
+}: {
+  title: string;
+  caseId: string;
+  headline: string;
+  metricLabel: string;
+  metricValue: string;
+}) {
+  return (
+    <div className="clinical-result-header">
+      <PanelHeader icon={<Icon name="chart" />} title={title} text={`Case ${caseId}`} />
+      <p className="clinical-headline">{headline}</p>
+      <div className="metric-highlight">
+        <span>{metricLabel}</span>
+        <strong>{metricValue}</strong>
+      </div>
+    </div>
+  );
+}
+
+function SafetyNotice() {
+  return (
+    <section className="safety-notice" aria-label="Clinical safety note">
+      <Icon name="warning" />
+      <p>AI-assisted measurement output. Use for review support only and confirm against the source study before clinical use.</p>
+    </section>
   );
 }
 
@@ -705,7 +889,7 @@ function ImplantList({ ranking }: { ranking: ImplantRanking[] }) {
   );
 }
 
-function ImageGrid({
+function ImageViewer({
   title,
   text,
   images
@@ -714,21 +898,84 @@ function ImageGrid({
   text: string;
   images: Array<{ src: string; alt: string; caption: string }>;
 }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [compare, setCompare] = useState(images.length > 1);
+  const [zoom, setZoom] = useState(100);
+  const [overlayOpacity, setOverlayOpacity] = useState(100);
+  const activeImage = images[activeIndex] || images[0];
+  const baseImage = images[0];
+  const selectedIsOverlay = activeImage.caption.toLowerCase().includes("overlay");
+
   return (
-    <section className="panel">
-      <h2>{title}</h2>
-      <p className="muted-copy">{text}</p>
-      <div className="image-grid">
-        {images.map((image) => (
-          <figure key={image.src} className="image-frame">
-            <div className="scan-canvas">
-              <img src={image.src} alt={image.alt} />
-            </div>
-            <figcaption>{image.caption}</figcaption>
-          </figure>
+    <section className="panel viewer-panel">
+      <div className="viewer-header">
+        <div>
+          <h2>{title}</h2>
+          <p className="muted-copy">{text}</p>
+        </div>
+        <div className="viewer-mode" role="group" aria-label="Viewer mode">
+          <button className={!compare ? "active" : ""} onClick={() => setCompare(false)}>
+            Selected
+          </button>
+          <button className={compare ? "active" : ""} onClick={() => setCompare(true)} disabled={images.length < 2}>
+            Compare
+          </button>
+        </div>
+      </div>
+
+      <div className="viewer-controls">
+        <label>
+          Zoom
+          <input type="range" min="80" max="160" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+          <span>{zoom}%</span>
+        </label>
+        <label>
+          Overlay opacity
+          <input type="range" min="35" max="100" value={overlayOpacity} onChange={(event) => setOverlayOpacity(Number(event.target.value))} />
+          <span>{overlayOpacity}%</span>
+        </label>
+        <a className="button button-secondary" href={activeImage.src} download>
+          Download image
+        </a>
+      </div>
+
+      <div className={compare ? "viewer-stage compare" : "viewer-stage"}>
+        {compare && activeIndex !== 0 ? (
+          <ScanFrame image={baseImage} zoom={zoom} opacity={100} label="Reference" />
+        ) : null}
+        <ScanFrame image={activeImage} zoom={zoom} opacity={selectedIsOverlay ? overlayOpacity : 100} label={compare && activeIndex !== 0 ? "Selected" : undefined} />
+      </div>
+
+      <div className="viewer-thumbnails" aria-label="Available image views">
+        {images.map((image, index) => (
+          <button key={image.src} className={index === activeIndex ? "active" : ""} onClick={() => setActiveIndex(index)}>
+            <span>{image.caption}</span>
+          </button>
         ))}
       </div>
     </section>
+  );
+}
+
+function ScanFrame({
+  image,
+  zoom,
+  opacity,
+  label
+}: {
+  image: { src: string; alt: string; caption: string };
+  zoom: number;
+  opacity: number;
+  label?: string;
+}) {
+  return (
+    <figure className="image-frame viewer-frame">
+      <div className="scan-canvas">
+        {label ? <span className="viewer-badge">{label}</span> : null}
+        <img src={image.src} alt={image.alt} style={{ transform: `scale(${zoom / 100})`, opacity: opacity / 100 }} />
+      </div>
+      <figcaption>{image.caption}</figcaption>
+    </figure>
   );
 }
 
@@ -745,9 +992,9 @@ function SummaryPanel({
 }) {
   return (
     <section className="panel">
-      <h2>AI-generated summary</h2>
+      <h2>AI-assisted report summary</h2>
       <p className="muted-copy">
-        Sends the analysis above to an LLM via Featherless to phrase it in plain language. It is not a diagnosis.
+        Sends the measurements above to an LLM via Featherless for plain-language phrasing. It is not a diagnosis.
       </p>
       <button className="button button-secondary" disabled={busy} onClick={onSummary}>
         {busy ? "Generating" : "Generate summary"}

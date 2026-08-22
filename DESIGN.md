@@ -49,6 +49,8 @@ Use the sans family for product copy and controls. Use the mono family only for 
 ## Layout
 The landing page is brand-led and spacious. The app workspace is denser, with tabs for MRI and CT flows and result panels arranged for scanning. Multi-column layouts collapse to one column below tablet widths.
 
+The doctor review surface uses a single-case workstation pattern: upload and case context stay in the left column, review actions stay near the top of completed results, and image inspection appears before deep technical/raw JSON details. Print output should prioritize report sections over navigation and controls.
+
 ## Elevation & Depth
 Use bordered panels and subtle tinted shadows. Cards exist for concrete repeated units such as upload panels, result sections, image frames, and measurement groups. Avoid decorative nested cards.
 
@@ -57,6 +59,8 @@ Panels use 14px radius, fields use 10px radius, and primary command buttons use 
 
 ## Components
 Buttons must have hover, active, focus-visible, disabled, and busy states. Inputs always have visible labels. Result imagery sits on a dark image canvas with captions outside the image.
+
+Scan viewer controls use light control surfaces with dark image canvases. Zoom, overlay opacity, selected/compare modes, and thumbnail selection are UI inspection aids only; they must not imply a new backend analysis capability. Safety notes should appear near primary analysis metrics, not only at page or landing disclaimers.
 
 ## Do's and Don'ts
 Do use teal segmentation lines, amber measurement accents, honest prototype copy, and stable clinical layouts.

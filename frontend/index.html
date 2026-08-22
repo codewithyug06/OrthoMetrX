@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knee MRI Analysis</title>
+<style>
+  :root {
+    --bg: #f6f7f8;
+    --surface: #ffffff;
+    --border: #e1e4e8;
+    --text: #14181d;
+    --text-muted: #5b6570;
+    --accent: #0b6e76;
+    --accent-contrast: #ffffff;
+    --danger: #a4271f;
+    --radius: 10px;
+    --font: -apple-system, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a;
+      --surface: #1a1e24;
+      --border: #2a2f37;
+      --text: #edf0f3;
+      --text-muted: #9aa5b0;
+      --accent: #2dd4bf;
+      --accent-contrast: #07211f;
+      --danger: #ff8a80;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+  }
+  main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 4rem;
+  }
+
+  header h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0 0 0.25rem;
+  }
+  header p {
+    color: var(--text-muted);
+    margin: 0 0 2rem;
+    font-size: 0.9rem;
+  }
+
+  .disclaimer {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--danger);
+    border-radius: var(--radius);
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 2rem;
+    background: var(--surface);
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .card h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 1rem;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+  }
+  .field:last-of-type { margin-bottom: 0; }
+  label { font-size: 0.85rem; color: var(--text-muted); }
+  input[type="text"], input[type="number"], input[type="file"], select {
+    font-family: var(--font);
+    font-size: 0.95rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  details.settings { margin-bottom: 1rem; }
+  details.settings summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  details.settings .field { margin-top: 0.75rem; }
+
+  button {
+    font-family: var(--font);
+    font-size: 0.95rem;
+    font-weight: 600;
+    padding: 0.6rem 1.2rem;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: var(--accent-contrast);
+    cursor: pointer;
+    transition: transform 0.1s ease, opacity 0.15s ease;
+  }
+  button:hover { opacity: 0.9; }
+  button:active { transform: translateY(1px) scale(0.98); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  #status {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    min-height: 1.2em;
+    margin: 0.75rem 0 0;
+  }
+  #status[data-state="error"] { color: var(--danger); }
+  #status[data-state="done"] { color: var(--accent); }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+  }
+  @media (max-width: 640px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  .metric-row:last-child { border-bottom: none; }
+  .metric-row .value { font-family: var(--mono); color: var(--text); }
+  .metric-row .label { color: var(--text-muted); }
+
+  table.thickness {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  table.thickness th, table.thickness td {
+    text-align: left;
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  table.thickness th { color: var(--text-muted); font-weight: 500; }
+  table.thickness td.num { font-family: var(--mono); }
+
+  .oa-score {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .oa-score .pct {
+    font-size: 2rem;
+    font-weight: 600;
+    font-family: var(--mono);
+  }
+  .oa-score .note { color: var(--text-muted); font-size: 0.85rem; }
+
+  .implant-list { list-style: none; margin: 0; padding: 0; }
+  .implant-list li {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  .implant-list li:last-child { border-bottom: none; }
+  .implant-list li.best .label { font-weight: 600; color: var(--accent); }
+  .implant-list .score { font-family: var(--mono); color: var(--text-muted); }
+
+  figure { margin: 0; }
+  figure img {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    display: block;
+    background: var(--bg);
+  }
+  figure figcaption {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.4rem;
+  }
+
+  details.raw summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  pre#jsonOut {
+    white-space: pre-wrap;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem;
+    margin-top: 0.75rem;
+    max-height: 400px;
+    overflow: auto;
+  }
+
+  #resultsSection, #resultsSectionCt { display: none; }
+
+  .track-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 2.5rem 0 1rem;
+  }
+  .track-header:first-of-type { margin-top: 0; }
+  .track-header h2 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0;
+  }
+  .track-header .track-note {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .note-box {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    padding: 0.6rem 0;
+  }
+
+  .analysis-card { border-color: var(--accent); border-width: 1.5px; }
+  .headline {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0 0 1.25rem;
+    line-height: 1.4;
+  }
+  .analysis-block {
+    padding-top: 1.1rem;
+    margin-top: 1.1rem;
+    border-top: 1px solid var(--border);
+  }
+  .analysis-block:first-of-type { padding-top: 0; margin-top: 0; border-top: none; }
+  .analysis-block h3 {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin: 0 0 0.6rem;
+  }
+  .analysis-block p { margin: 0; font-size: 0.9rem; }
+
+  .compare-pair {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .compare-stat { flex: 1; }
+  .compare-stat .compare-label { font-size: 0.75rem; color: var(--text-muted); }
+  .compare-stat .compare-value {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .compare-stat.dominant .compare-value { color: var(--accent); }
+
+  ul.findings-list, ul.notes-list { list-style: none; margin: 0; padding: 0; }
+  ul.findings-list li, ul.notes-list li {
+    font-size: 0.88rem;
+    padding: 0.35rem 0;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    margin-right: 0.5rem;
+  }
+
+  .summary-text {
+    font-size: 0.92rem;
+    line-height: 1.6;
+    margin: 0.9rem 0 0;
+    padding: 0.9rem 1rem;
+    background: var(--bg);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .summary-text:empty { display: none; }
+
+  details.detail-toggle { margin-top: 0.5rem; }
+  details.detail-toggle summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  details.detail-toggle .card { margin-top: 1rem; margin-bottom: 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Knee MRI Analysis</h1>
+    <p>Research prototype test UI for the segmentation and measurement API.</p>
+  </header>
+
+  <div class="disclaimer">
+    Research prototype, not a diagnostic tool. Nothing on this page is intended to inform clinical decisions.
+  </div>
+
+  <div class="track-header">
+    <h2>Track 1: MRI - meniscus &amp; OA heuristic</h2>
+    <span class="track-note">soft tissue analysis</span>
+  </div>
+
+  <div class="card">
+    <h2>Upload a scan</h2>
+    <div class="field">
+      <label for="fileInput">MRI file (.nii.gz)</label>
+      <input id="fileInput" type="file" accept=".nii.gz,.gz">
+    </div>
+    <div class="field">
+      <label for="ageInput">Patient age (years)</label>
+      <input id="ageInput" type="number" value="60" min="0" max="120">
+    </div>
+    <div class="field">
+      <label for="sexInput">Patient sex</label>
+      <select id="sexInput">
+        <option value="">Unspecified</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
+    </div>
+    <details class="settings">
+      <summary>Advanced: API base URL</summary>
+      <div class="field">
+        <label for="apiBase">API base URL</label>
+        <input id="apiBase" type="text" value="http://127.0.0.1:8000">
+      </div>
+    </details>
+    <button id="submitBtn">Upload &amp; analyze</button>
+    <p id="status"></p>
+  </div>
+
+  <section id="resultsSection">
+    <div class="card analysis-card">
+      <h2>Analysis</h2>
+      <p class="headline" id="headline"></p>
+
+      <div class="analysis-block">
+        <h3>OA heuristic score</h3>
+        <div class="oa-score">
+          <span class="pct" id="oaPct"></span>
+        </div>
+        <div class="compare-pair" style="margin-top: 0.9rem;">
+          <div class="compare-stat" id="ageCompareStat">
+            <div class="compare-label">Patient age</div>
+            <div class="compare-value" id="ageCompareValue"></div>
+          </div>
+          <div class="compare-stat" id="thicknessCompareStat">
+            <div class="compare-label">Mean meniscus thickness</div>
+            <div class="compare-value" id="thicknessCompareValue"></div>
+          </div>
+        </div>
+        <p id="oaExplanation" style="color: var(--text-muted);"></p>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Meniscus findings</h3>
+        <ul class="findings-list" id="meniscusFindingsList"></ul>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Compartment comparison</h3>
+        <p id="compartmentComparison" style="color: var(--text-muted);"></p>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Bone geometry</h3>
+        <ul class="notes-list" id="boneNotesList"></ul>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Scope of this analysis</h3>
+        <p id="scopeNote" style="color: var(--text-muted);"></p>
+        <p class="note-box" id="sexNote" style="padding-top: 0.4rem;"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Slice views</h2>
+      <p class="note-box" style="padding-top: 0;">Three sagittal slices, not one: the medial and lateral menisci sit at the outer edges of the joint, so a single central slice through the bone shows femur/tibia clearly but typically shows little to no meniscus. The medial/lateral views below are each picked at the slice with the most segmented meniscus tissue for that side.</p>
+      <div class="grid-2">
+        <figure>
+          <img id="plainImg" alt="Plain MRI slice, central view">
+          <figcaption>Plain slice (central)</figcaption>
+        </figure>
+        <figure>
+          <img id="segImg" alt="MRI slice with segmentation overlay, central view">
+          <figcaption>Segmentation overlay (central) &mdash; bone alignment</figcaption>
+        </figure>
+        <figure>
+          <img id="segImgMedial" alt="MRI slice with segmentation overlay, medial compartment">
+          <figcaption>Segmentation overlay (medial) &mdash; medial meniscus</figcaption>
+        </figure>
+        <figure>
+          <img id="segImgLateral" alt="MRI slice with segmentation overlay, lateral compartment">
+          <figcaption>Segmentation overlay (lateral) &mdash; lateral meniscus</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>AI-generated summary</h2>
+      <p class="note-box" style="padding-top: 0;">Sends the analysis above to an LLM (via Featherless) to phrase it in plain language. Not a diagnosis, and it's instructed not to invent numbers.</p>
+      <button id="summaryBtn">Generate summary</button>
+      <p id="summaryStatus" class="note-box"></p>
+      <p class="summary-text" id="summaryText"></p>
+    </div>
+
+    <details class="detail-toggle">
+      <summary>Detailed measurements &amp; raw JSON</summary>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Femur</h2>
+          <div class="metric-row"><span class="label">Mediolateral (ML)</span><span class="value" id="femurML"></span></div>
+          <div class="metric-row"><span class="label">Anteroposterior (AP)</span><span class="value" id="femurAP"></span></div>
+        </div>
+        <div class="card">
+          <h2>Tibia</h2>
+          <div class="metric-row"><span class="label">Mediolateral (ML)</span><span class="value" id="tibiaML"></span></div>
+          <div class="metric-row"><span class="label">Anteroposterior (AP)</span><span class="value" id="tibiaAP"></span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Meniscus thickness (mean / max, mm)</h2>
+        <table class="thickness">
+          <thead>
+            <tr><th>Region</th><th>Medial</th><th>Lateral</th></tr>
+          </thead>
+          <tbody id="meniscusBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <details class="raw">
+          <summary>Raw JSON result</summary>
+          <pre id="jsonOut"></pre>
+        </details>
+      </div>
+    </details>
+  </section>
+
+  <div class="track-header">
+    <h2>Track 2: CT - implant sizing</h2>
+    <span class="track-note">bone geometry, per the CT/TKA addendum</span>
+  </div>
+
+  <div class="card">
+    <h2>Upload a scan</h2>
+    <div class="field">
+      <label for="ctFileInput">CT file (.nii.gz, or a .zip of a DICOM series)</label>
+      <input id="ctFileInput" type="file" accept=".nii.gz,.gz,.nii,.zip">
+      <p class="note-box" style="padding-top: 0.4rem;">A real CT export from a scanner is normally a DICOM series (many .dcm files, one per slice), not a single .nii.gz. Zip the DICOM folder and upload the .zip; it's converted server-side before segmentation.</p>
+    </div>
+    <div class="field">
+      <label for="ctSexInput">Patient sex</label>
+      <select id="ctSexInput">
+        <option value="">Unspecified</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
+    </div>
+    <details class="settings">
+      <summary>Advanced: API base URL</summary>
+      <div class="field">
+        <label for="ctApiBase">API base URL</label>
+        <input id="ctApiBase" type="text" value="http://127.0.0.1:8000">
+      </div>
+    </details>
+    <button id="ctSubmitBtn">Upload &amp; analyze</button>
+    <p id="ctStatus"></p>
+  </div>
+
+  <section id="resultsSectionCt">
+    <div class="card analysis-card">
+      <h2>Analysis</h2>
+      <p class="headline" id="ctHeadline"></p>
+
+      <div class="analysis-block">
+        <h3>Femoral implant sizing</h3>
+        <ul class="implant-list" id="ctFemoralImplantList"></ul>
+        <p id="ctFemoralExplanation" style="color: var(--text-muted); margin-top: 0.6rem;"></p>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Tibial implant sizing</h3>
+        <ul class="implant-list" id="ctTibialImplantList"></ul>
+        <p class="note-box" id="ctTibialImplantNote" style="padding-top: 0;"></p>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Bone geometry</h3>
+        <ul class="notes-list" id="ctBoneNotesList"></ul>
+      </div>
+
+      <div class="analysis-block">
+        <h3>Scope of this analysis</h3>
+        <p id="ctScopeNote" style="color: var(--text-muted);"></p>
+        <p class="note-box" id="ctSexNote" style="padding-top: 0.4rem;"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>AI-generated summary</h2>
+      <p class="note-box" style="padding-top: 0;">Sends the analysis above to an LLM (via Featherless) to phrase it in plain language. Not a diagnosis, and it's instructed not to invent numbers.</p>
+      <button id="ctSummaryBtn">Generate summary</button>
+      <p id="ctSummaryStatus" class="note-box"></p>
+      <p class="summary-text" id="ctSummaryText"></p>
+    </div>
+
+    <details class="detail-toggle">
+      <summary>Detailed measurements &amp; slice views</summary>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Femur (CT)</h2>
+          <div class="metric-row"><span class="label">Mediolateral (ML)</span><span class="value" id="ctFemurML"></span></div>
+          <div class="metric-row"><span class="label">Anteroposterior (AP)</span><span class="value" id="ctFemurAP"></span></div>
+        </div>
+        <div class="card">
+          <h2>Tibia (CT)</h2>
+          <div id="ctTibiaMetrics">
+            <div class="metric-row"><span class="label">Mediolateral (ML)</span><span class="value" id="ctTibiaML"></span></div>
+            <div class="metric-row"><span class="label">Anteroposterior (AP)</span><span class="value" id="ctTibiaAP"></span></div>
+          </div>
+          <p class="note-box" id="ctTibiaNote"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Slice views</h2>
+        <div class="grid-2">
+          <figure>
+            <img id="ctPlainImg" alt="Plain CT slice">
+            <figcaption>Plain slice (bone window)</figcaption>
+          </figure>
+          <figure>
+            <img id="ctSegImg" alt="CT slice with femur/tibia overlay">
+            <figcaption>Segmentation overlay</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="card">
+        <details class="raw">
+          <summary>Raw JSON result</summary>
+          <pre id="ctJsonOut"></pre>
+        </details>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+const statusEl = document.getElementById('status');
+const jsonOut = document.getElementById('jsonOut');
+const plainImg = document.getElementById('plainImg');
+const segImg = document.getElementById('segImg');
+const segImgMedial = document.getElementById('segImgMedial');
+const segImgLateral = document.getElementById('segImgLateral');
+const resultsSection = document.getElementById('resultsSection');
+const submitBtn = document.getElementById('submitBtn');
+
+function fmtMm(v) {
+  return typeof v === 'number' ? `${v.toFixed(1)} mm` : '-';
+}
+
+function renderMeniscusTable(meniscus) {
+  const regions = ['anterior', 'middle', 'posterior'];
+  const body = document.getElementById('meniscusBody');
+  body.innerHTML = '';
+  for (const region of regions) {
+    const medial = meniscus.medial[region];
+    const lateral = meniscus.lateral[region];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${region[0].toUpperCase()}${region.slice(1)}</td>
+      <td class="num">${fmtMm(medial.mean_mm)} / ${fmtMm(medial.max_mm)}</td>
+      <td class="num">${fmtMm(lateral.mean_mm)} / ${fmtMm(lateral.max_mm)}</td>
+    `;
+    body.appendChild(tr);
+  }
+}
+
+function renderImplantList(elId, ranking) {
+  const el = document.getElementById(elId);
+  el.innerHTML = '';
+  ranking.forEach((entry, i) => {
+    const li = document.createElement('li');
+    if (i === 0) li.className = 'best';
+    li.innerHTML = `
+      <span class="label">Size ${entry.label} (${entry.size_ml_mm.toFixed(0)} mm)</span>
+      <span class="score">${entry.fit_score_pct.toFixed(0)}% fit</span>
+    `;
+    el.appendChild(li);
+  });
+}
+
+function renderFindingsList(elId, findings) {
+  const el = document.getElementById(elId);
+  el.innerHTML = '';
+  if (findings.length === 0) {
+    el.innerHTML = '<li>All measured regions fall within the typical thickness range.</li>';
+    return;
+  }
+  findings.forEach(f => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="badge">${f.classification}</span>${f.detail}`;
+    el.appendChild(li);
+  });
+}
+
+function renderNotesList(elId, notes) {
+  const el = document.getElementById(elId);
+  el.innerHTML = '';
+  notes.forEach(n => {
+    const li = document.createElement('li');
+    li.textContent = n;
+    el.appendChild(li);
+  });
+}
+
+function renderResult(result) {
+  document.getElementById('femurML').textContent = fmtMm(result.femur.ML_mm);
+  document.getElementById('femurAP').textContent = fmtMm(result.femur.AP_mm);
+  document.getElementById('tibiaML').textContent = fmtMm(result.tibia.ML_mm);
+  document.getElementById('tibiaAP').textContent = fmtMm(result.tibia.AP_mm);
+  renderMeniscusTable(result.meniscus);
+  document.getElementById('oaPct').textContent = `${Math.round(result.oa.probability * 100)}%`;
+
+  const interp = result.interpretation;
+  document.getElementById('headline').textContent = interp.headline;
+
+  const oaExp = interp.oa_score_explanation;
+  document.getElementById('ageCompareValue').textContent = `${oaExp.age_years.toFixed(0)} yrs`;
+  document.getElementById('thicknessCompareValue').textContent = `${oaExp.thickness_mm.toFixed(1)} mm`;
+  document.getElementById('ageCompareStat').classList.toggle('dominant', oaExp.dominant_factor === 'age');
+  document.getElementById('thicknessCompareStat').classList.toggle('dominant', oaExp.dominant_factor === 'meniscus thickness');
+  document.getElementById('oaExplanation').textContent = oaExp.explanation;
+
+  renderFindingsList('meniscusFindingsList', interp.meniscus_findings);
+  renderNotesList('boneNotesList', interp.bone_geometry_notes);
+  document.getElementById('compartmentComparison').textContent = interp.compartment_comparison;
+  document.getElementById('scopeNote').textContent = interp.scope_note;
+  document.getElementById('sexNote').textContent = interp.sex_note || '';
+
+  document.getElementById('summaryText').textContent = '';
+  document.getElementById('summaryStatus').textContent = '';
+
+  jsonOut.textContent = JSON.stringify(result, null, 2);
+  resultsSection.style.display = 'block';
+}
+
+function setStatus(text, state) {
+  statusEl.textContent = text;
+  if (state) {
+    statusEl.setAttribute('data-state', state);
+  } else {
+    statusEl.removeAttribute('data-state');
+  }
+}
+
+submitBtn.addEventListener('click', async () => {
+  const apiBase = document.getElementById('apiBase').value.replace(/\/$/, '');
+  const file = document.getElementById('fileInput').files[0];
+  const age = document.getElementById('ageInput').value;
+
+  if (!file) {
+    setStatus('Pick a .nii.gz file first.', 'error');
+    return;
+  }
+
+  resultsSection.style.display = 'none';
+  submitBtn.disabled = true;
+
+  try {
+    setStatus('Uploading and analyzing (may take a while for a new scan)...');
+    const sex = document.getElementById('sexInput').value;
+    const form = new FormData();
+    form.append('file', file);
+    form.append('age_years', age);
+    if (sex) form.append('patient_sex', sex);
+
+    const analyzeResp = await fetch(`${apiBase}/analyze`, { method: 'POST', body: form });
+    if (!analyzeResp.ok) {
+      const body = await analyzeResp.json().catch(() => ({}));
+      throw new Error(body.detail || `/analyze failed: HTTP ${analyzeResp.status}`);
+    }
+    const { id } = await analyzeResp.json();
+    currentMriCaseId = id;
+    setStatus(`Got case id ${id}, fetching results...`);
+
+    const resultsResp = await fetch(`${apiBase}/results/${id}`);
+    if (!resultsResp.ok) {
+      throw new Error(`/results failed: HTTP ${resultsResp.status}`);
+    }
+    const result = await resultsResp.json();
+
+    plainImg.src = `${apiBase}/image/${id}?view=central`;
+    segImg.src = `${apiBase}/segmentation/${id}?view=central`;
+    segImgMedial.src = `${apiBase}/segmentation/${id}?view=medial`;
+    segImgLateral.src = `${apiBase}/segmentation/${id}?view=lateral`;
+    renderResult(result);
+    setStatus('Done.', 'done');
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, 'error');
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+let currentMriCaseId = null;
+
+document.getElementById('summaryBtn').addEventListener('click', async () => {
+  const apiBase = document.getElementById('apiBase').value.replace(/\/$/, '');
+  const btn = document.getElementById('summaryBtn');
+  const summaryStatus = document.getElementById('summaryStatus');
+  const summaryText = document.getElementById('summaryText');
+
+  if (!currentMriCaseId) return;
+
+  btn.disabled = true;
+  summaryStatus.textContent = 'Generating summary...';
+  summaryText.textContent = '';
+  try {
+    const resp = await fetch(`${apiBase}/summary/${currentMriCaseId}`, { method: 'POST' });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new Error(body.detail || `HTTP ${resp.status}`);
+    }
+    const { summary } = await resp.json();
+    summaryText.textContent = summary;
+    summaryStatus.textContent = '';
+  } catch (err) {
+    summaryStatus.textContent = `Error: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// --- Track 2: CT / implant sizing ---
+
+const ctStatusEl = document.getElementById('ctStatus');
+const ctJsonOut = document.getElementById('ctJsonOut');
+const ctPlainImg = document.getElementById('ctPlainImg');
+const ctSegImg = document.getElementById('ctSegImg');
+const ctResultsSection = document.getElementById('resultsSectionCt');
+const ctSubmitBtn = document.getElementById('ctSubmitBtn');
+let currentCtCaseId = null;
+
+function setCtStatus(text, state) {
+  ctStatusEl.textContent = text;
+  if (state) {
+    ctStatusEl.setAttribute('data-state', state);
+  } else {
+    ctStatusEl.removeAttribute('data-state');
+  }
+}
+
+function renderCtResult(result) {
+  document.getElementById('ctFemurML').textContent = fmtMm(result.femur.ML_mm);
+  document.getElementById('ctFemurAP').textContent = fmtMm(result.femur.AP_mm);
+
+  const tibiaMetrics = document.getElementById('ctTibiaMetrics');
+  const tibiaNote = document.getElementById('ctTibiaNote');
+  if (result.tibia) {
+    tibiaMetrics.style.display = 'block';
+    tibiaNote.textContent = '';
+    document.getElementById('ctTibiaML').textContent = fmtMm(result.tibia.ML_mm);
+    document.getElementById('ctTibiaAP').textContent = fmtMm(result.tibia.AP_mm);
+  } else {
+    tibiaMetrics.style.display = 'none';
+    tibiaNote.textContent = result.tibia_note || 'Tibia not available for this case.';
+  }
+
+  renderImplantList('ctFemoralImplantList', result.implant.femoral);
+  const tibialNote = document.getElementById('ctTibialImplantNote');
+  if (result.implant.tibial) {
+    renderImplantList('ctTibialImplantList', result.implant.tibial);
+    tibialNote.textContent = '';
+  } else {
+    document.getElementById('ctTibialImplantList').innerHTML = '';
+    tibialNote.textContent = 'Requires the appendicular_bones license (see README).';
+  }
+
+  const interp = result.interpretation;
+  document.getElementById('ctHeadline').textContent = interp.headline;
+  document.getElementById('ctFemoralExplanation').textContent = interp.femoral_sizing_explanation;
+  renderNotesList('ctBoneNotesList', interp.bone_geometry_notes);
+  document.getElementById('ctScopeNote').textContent = interp.scope_note;
+  document.getElementById('ctSexNote').textContent = interp.sex_note || '';
+
+  document.getElementById('ctSummaryText').textContent = '';
+  document.getElementById('ctSummaryStatus').textContent = '';
+
+  ctJsonOut.textContent = JSON.stringify(result, null, 2);
+  ctResultsSection.style.display = 'block';
+}
+
+ctSubmitBtn.addEventListener('click', async () => {
+  const apiBase = document.getElementById('ctApiBase').value.replace(/\/$/, '');
+  const file = document.getElementById('ctFileInput').files[0];
+
+  if (!file) {
+    setCtStatus('Pick a .nii.gz CT file or a .zip of a DICOM series first.', 'error');
+    return;
+  }
+
+  ctResultsSection.style.display = 'none';
+  ctSubmitBtn.disabled = true;
+
+  try {
+    setCtStatus('Uploading and segmenting (TotalSegmentator, may take a minute)...');
+    const ctSex = document.getElementById('ctSexInput').value;
+    const form = new FormData();
+    form.append('file', file);
+    if (ctSex) form.append('patient_sex', ctSex);
+
+    const analyzeResp = await fetch(`${apiBase}/analyze_ct`, { method: 'POST', body: form });
+    if (!analyzeResp.ok) {
+      const body = await analyzeResp.json().catch(() => ({}));
+      throw new Error(body.detail || `/analyze_ct failed: HTTP ${analyzeResp.status}`);
+    }
+    const { id } = await analyzeResp.json();
+    currentCtCaseId = id;
+    setCtStatus(`Got case id ${id}, fetching results...`);
+
+    const resultsResp = await fetch(`${apiBase}/results_ct/${id}`);
+    if (!resultsResp.ok) {
+      throw new Error(`/results_ct failed: HTTP ${resultsResp.status}`);
+    }
+    const result = await resultsResp.json();
+
+    ctPlainImg.src = `${apiBase}/image_ct/${id}`;
+    ctSegImg.src = `${apiBase}/segmentation_ct/${id}`;
+    renderCtResult(result);
+    setCtStatus('Done.', 'done');
+  } catch (err) {
+    setCtStatus(`Error: ${err.message}`, 'error');
+  } finally {
+    ctSubmitBtn.disabled = false;
+  }
+});
+
+document.getElementById('ctSummaryBtn').addEventListener('click', async () => {
+  const apiBase = document.getElementById('ctApiBase').value.replace(/\/$/, '');
+  const btn = document.getElementById('ctSummaryBtn');
+  const summaryStatus = document.getElementById('ctSummaryStatus');
+  const summaryText = document.getElementById('ctSummaryText');
+
+  if (!currentCtCaseId) return;
+
+  btn.disabled = true;
+  summaryStatus.textContent = 'Generating summary...';
+  summaryText.textContent = '';
+  try {
+    const resp = await fetch(`${apiBase}/summary_ct/${currentCtCaseId}`, { method: 'POST' });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new Error(body.detail || `HTTP ${resp.status}`);
+    }
+    const { summary } = await resp.json();
+    summaryText.textContent = summary;
+    summaryStatus.textContent = '';
+  } catch (err) {
+    summaryStatus.textContent = `Error: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

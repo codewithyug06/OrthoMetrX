@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Backend runtime state -- per-request uploads and generated PNGs, not source.
+# app.py's own docstring: "Results are kept in in-memory dicts -- fine for
+# local testing, lost on restart." The on-disk copies under data/ are the
+# same kind of transient artifact and regenerate on every /analyze call.
+backend/data/
+
+# Env files (secrets)
+.env
+*.env
+!.env.example
+
+# Trained model checkpoints (~4.6GB) -- binary model weights don't belong in
+# git history; too large for a normal push (individual .pth files exceed
+# GitHub's 100MB per-file limit) and would need Git LFS to version properly.
+# Obtain/regenerate separately per the model/ README.
+model/models/
+
+# Bundled demo sample volumes (~734MB, individual files up to 321MB) -- same
+# reasoning as above: exceeds GitHub's 100MB per-file limit. segmentation.py's
+# bundled-sample fast path degrades gracefully to live inference without
+# these; they're a demo convenience, not required for the pipeline to run.
+model/test_data/
+# Stray duplicate of the same file at the repo root (293MB, same reasoning).
+/test_image.nii.gz
+
+# Empty scratch directories from nnU-Net dataset setup, not real content.
+model/nnUNet_preprocessed_dummy*/
+model/nnUNet_raw_dummy*/
+model/.cache/
+
+# Ad-hoc debug output/snapshots from manual dev runs -- includes stale
+# pre-refactor JSON (e.g. an old 3-band S/M/L implant response, superseded
+# by the current 10-band implant.py) and a 3MB+ raw third-party API dump.
+# Not reproducible fixtures or documentation; kept out to avoid a future
+# reader mistaking a stale snapshot for current behavior.
+dev_checks/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

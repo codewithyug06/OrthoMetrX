@@ -99,6 +99,32 @@ def match_tibial(patient_ml_mm: float) -> list:
     return rank_sizes(patient_ml_mm, TIBIAL_SIZES)
 
 
+# Used only when a CT has no tibia measurement at all (no appendicular_bones
+# license, no linked MRI case -- see ct_pipeline.py's femur_ratio tibia
+# fallback) and femoral ML width is the only real geometry available to
+# estimate from.
+#
+# ASSUMPTION FLAGGED FOR REVIEW: this is 1.0 (i.e. the femur ML measurement
+# is used directly as the tibial ML proxy), not a clinically validated
+# femur:tibia sizing ratio. A real ratio (tibial plateau vs. femoral
+# epicondylar width) exists in anthropometric literature, but no specific
+# published figure was verified with enough confidence to cite honestly here
+# -- and this codebase's own convention (see the "never fabricate" rule
+# throughout interpretation.py/oa_score.py) is to prefer an assumption that
+# doesn't require an unverified citation over a more precise-looking number
+# that does. 1.0 is the least additional assumption available: FEMORAL_SIZES
+# and TIBIAL_SIZES already share the exact same SIZE_RANGE_MM, so this
+# project's own size tables already treat femoral and tibial ML width as the
+# same physical scale. Revisit if a verified ratio becomes available.
+FEMUR_TO_TIBIA_ML_RATIO = 1.0
+
+
+def estimate_tibial_from_femoral(femur_ml_mm: float) -> list:
+    """Best-effort tibial sizing when no direct tibial measurement (CT or
+    linked MRI) exists. See FEMUR_TO_TIBIA_ML_RATIO for the assumption."""
+    return match_tibial(femur_ml_mm * FEMUR_TO_TIBIA_ML_RATIO)
+
+
 if __name__ == "__main__":
     print("femoral sizes:", [(s["label"], round(s["ml_mm"], 1)) for s in FEMORAL_SIZES])
 

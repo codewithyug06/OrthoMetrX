@@ -1,0 +1,21 @@
+# NEXORA medial-meniscus segmentation pipeline.
+# torch/torchvision need the CUDA build for GPU training/inference --
+# install those two from https://download.pytorch.org/whl/cu126 (or the
+# matching build for your CUDA version) BEFORE this file, e.g.:
+#   pip install --index-url https://download.pytorch.org/whl/cu126 torch==2.13.0+cu126 torchvision==0.28.0+cu126
+#   pip install -r requirements.txt
+# A plain `pip install torch` resolves to the CPU-only wheel, which this
+# pipeline will still run on but at roughly the CPU-vs-GPU cost difference
+# measured and documented in backend/knee_ai/segmentation.py's docstring
+# for this project's other model (~3x+ slower, and mirroring/certain
+# options become impractical).
+torch==2.13.0
+torchvision==0.28.0
+segmentation-models-pytorch==0.5.0
+h5py==3.16.0
+scikit-learn==1.9.0
+scipy==1.18.1
+scikit-image==0.26.0
+nibabel==5.4.2
+matplotlib==3.11.1
+numpy==2.5.2

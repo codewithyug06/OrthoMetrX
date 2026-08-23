@@ -31,6 +31,12 @@ model/test_data/
 # Stray duplicate of the same file at the repo root (293MB, same reasoning).
 /test_image.nii.gz
 
+# Full-resolution real-data test volume (78MB), built from a real SKM-TEA
+# subject's pixel data reunited with a known-good affine copied from
+# model/test_data's bundled sample. Regenerable (see this session's steps),
+# not needed for the pipeline to run -- same 100MB-limit reasoning as above.
+extra_test_data/mri/MTR_018_echo1.nii.gz
+
 # Empty scratch directories from nnU-Net dataset setup, not real content.
 model/nnUNet_preprocessed_dummy*/
 model/nnUNet_raw_dummy*/
@@ -42,6 +48,26 @@ model/.cache/
 # Not reproducible fixtures or documentation; kept out to avoid a future
 # reader mistaking a stale snapshot for current behavior.
 dev_checks/
+
+# NEXORA meniscus pipeline: cached preprocessed volumes (~2GB, regenerated
+# automatically by dataset.py on first access -- see skmtea_meniscus's own
+# README for how). The 10 raw SKM-TEA .h5 source files live outside this
+# repo entirely (D:/hack/*.h5, gated dataset, not something to publish).
+skmtea_meniscus/cache/
+
+# NEXORA trained checkpoints (~187MB for the pair, ~93MB each) -- same
+# reasoning as model/models/ above: binary weights don't belong in git
+# history, and each file sits close enough to GitHub's 100MB limit to be
+# risky. Regenerate via skmtea_meniscus/train.py; results/ (metrics,
+# curves, overlays -- the actual evidence of what training produced) is
+# kept, only the weights themselves are excluded.
+skmtea_meniscus/models/
+
+# Node dependencies and build output -- reinstall via `npm install`
+# (package-lock.json is committed for reproducibility) and rebuild via
+# `npm run build`; neither belongs in git history.
+frontend/node_modules/
+frontend/dist/
 
 # OS/editor noise
 .DS_Store

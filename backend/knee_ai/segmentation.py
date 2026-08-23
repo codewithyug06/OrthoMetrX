@@ -1,6 +1,14 @@
 """
 Segmentation source for the pipeline.
 
+Device: _inference_device() uses CUDA automatically when torch reports it
+available, CPU otherwise -- this module used to hardcode CPU unconditionally,
+which meant it never used a GPU even on a machine that had a working one
+installed (discovered directly: this project's own dev machine has an RTX
+4050 with CUDA available, but the venv's torch build was CPU-only and the
+code additionally forced device="cpu" regardless). Everything below about
+CPU being slow describes the fallback path, not the only path.
+
 Live nnU-Net CPU inference on a full-resolution knee MRI (e.g. 512x512x160)
 is slow -- in local testing a single fold did not finish within several
 minutes on CPU. Rather than block the pipeline (or the API request) on
@@ -32,20 +40,51 @@ at full resolution *using that coarse map as an extra input channel*,
 giving the fine stage global context a single fullres pass has to infer
 implicitly. This matches the same failure pattern this project's meniscus
 complaint described, so live inference now uses the model config actually
-validated for that structure. use_mirroring (flip-based test-time
-augmentation) is left off for the lowres pass, which only needs to
-localize the joint, but turned on for the cascade fullres pass, where
-boundary precision on small structures like meniscus actually benefits
-from it -- both are standard nnU-Net inference options, not new
-mechanisms. Only fold 1 was trained/shipped for every configuration here
-(no other folds exist on disk to ensemble across), so fold selection is
-unchanged.
+validated for that structure. Only fold 1 was trained/shipped for every
+configuration here (no other folds exist on disk to ensemble across), so
+fold selection is unchanged.
 
-Cost: this runs two model passes instead of one, and the second is slower
-per-pass due to mirroring -- roughly 2-4x the previous live-inference wall
-time on CPU, in exchange for the meniscus segmentation quality actually
-matching what the bundled demo already showed. A GPU is recommended for
-real use regardless. See README for details.
+use_mirroring (flip-based test-time augmentation) is left OFF on both
+stages, deliberately, not just for the lowres localization pass: nnU-Net
+mirrors over all 3 spatial axes, which multiplies the number of forward
+passes per tile by 2^3=8, not by a small constant. On top of the added
+lowres pass, that makes mirrored cascade inference roughly an order of
+magnitude slower than the single plain 3d_fullres pass this module used
+to run (which itself "did not finish within several minutes" on CPU per
+this module's own prior measurement) -- multiple hours per scan on CPU in
+local testing, not the 2-4x this docstring previously (and wrongly)
+estimated before that was actually measured. The cascade's two-stage
+structure is the fix that targets this project's actual bug (small
+structures lost to a single coarse-receptive-field pass); mirroring is a
+marginal boundary-precision refinement on top of that, and an 8x cost is
+the wrong trade for it on CPU. Re-enable use_mirroring on the cascade
+stage if/when this runs on a GPU, where that cost is a much smaller
+fraction of a much shorter per-pass time.
+
+Cost, measured (not estimated) in local testing on CPU with mirroring off:
+a 160x384x384 external test volume (extra_test_data/mri/imagesTs) took
+~12.4 minutes end to end (both stages); the bundled 512x512x160 sample
+with mirroring left ON on the cascade stage took over 90 minutes and was
+killed before completing, which is what motivated turning mirroring off
+by default in the first place. A GPU is recommended for real use
+regardless. See README for details.
+
+Known limitation, found via that same measured test: on the external
+oaizib_405/450 test volumes (a different source than the bundled sample),
+this two-stage pipeline correctly stops producing exactly zero meniscus
+voxels (the bug this fix targets) but still under-segments meniscus
+relative to bone/cartilage -- e.g. 847 med_men / 18 lat_men voxels on
+oaizib_405, which converts to ~79mm^3 / ~1.7mm^3 at that volume's voxel
+spacing, versus a physiologically plausible meniscus volume in the
+1500-2000mm^3 range (Bloecker et al., Cartilage 2013) and versus the
+~2300mm^3 / ~1700mm^3 the bundled sample's own precomputed cascade result
+achieves. Femur/tibia/patella and cartilage on the same external volume
+segment at expected voxel counts. This is a model recall/generalization
+gap on this data, not a code or wiring defect -- the architecture fix
+here (matching the demo's two-stage config) is necessary but evidently
+not sufficient for every scan; closing it further would need more/better
+meniscus training data or a stronger backbone, both out of scope for this
+fix.
 """
 import hashlib
 import os
@@ -101,16 +140,31 @@ def _is_bundled_sample(mri_path: str) -> bool:
         return False
 
 
-def _make_predictor(use_mirroring: bool):
-    from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+def _inference_device():
+    """Real hardware check, not a hardcoded assumption -- this module used
+    to hardcode CPU even on a machine with a working CUDA GPU, which is a
+    large part of why live inference was as slow as the rest of this
+    module's docstring documents. Falls back to CPU when CUDA genuinely
+    isn't available."""
     import torch
+
+    return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+
+
+def _make_predictor(use_mirroring: bool, device):
+    from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
 
     return nnUNetPredictor(
         tile_step_size=0.5,
         use_gaussian=True,
         use_mirroring=use_mirroring,
-        perform_everything_on_device=False,
-        device=torch.device("cpu"),
+        # perform_everything_on_device=True keeps the sliding-window
+        # aggregation on-GPU instead of round-tripping through CPU per
+        # tile -- meaningfully faster, and nnU-Net itself only honors this
+        # on a CUDA device anyway (silently forces it False otherwise), so
+        # tying it to the same device check is correct, not just tidy.
+        perform_everything_on_device=(device.type == "cuda"),
+        device=device,
         verbose=False,
         verbose_preprocessing=False,
         allow_tqdm=False,
@@ -121,9 +175,11 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
     """
     Runs live nnU-Net inference (3d_lowres -> 3d_cascade_fullres, fold 1)
     on an arbitrary knee MRI -- see module docstring for why this is a
-    two-stage cascade rather than a single 3d_fullres pass. Slow on CPU --
-    no timeout is enforced here; callers on a request path should run this
-    off the request thread or accept a long wait.
+    two-stage cascade rather than a single 3d_fullres pass, and for why
+    device/mirroring are chosen automatically rather than hardcoded. Slow
+    on the CPU fallback path -- no timeout is enforced here; callers on a
+    request path should run this off the request thread or accept a long
+    wait on a machine without CUDA.
     """
     os.environ.setdefault("nnUNet_raw", tempfile.mkdtemp(prefix="nnunet_raw_"))
     os.environ.setdefault("nnUNet_preprocessed", tempfile.mkdtemp(prefix="nnunet_pre_"))
@@ -136,11 +192,18 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
         case_input_path = os.path.join(tmp_in, "case_0000.nii.gz")
         shutil.copyfile(mri_path, case_input_path)
 
-        # Stage 1: lowres localization. No mirroring -- this pass only
-        # needs to give the cascade stage a coarse map to condition on, not
-        # a final answer, so the accuracy/runtime tradeoff of mirroring
-        # isn't worth it here.
-        lowres_predictor = _make_predictor(use_mirroring=False)
+        device = _inference_device()
+        # Mirroring is 8x cost (2^3 spatial axes) -- the wrong tradeoff on
+        # CPU for the marginal boundary refinement it buys (see module
+        # docstring), but a much smaller fraction of a much shorter
+        # per-pass time on GPU, so it's worth turning back on there.
+        cascade_mirroring = device.type == "cuda"
+
+        # Stage 1: lowres localization. No mirroring regardless of device
+        # -- this pass only needs to give the cascade stage a coarse map
+        # to condition on, not a final answer, so mirroring's accuracy
+        # benefit isn't worth even a GPU-cheap extra cost here.
+        lowres_predictor = _make_predictor(use_mirroring=False, device=device)
         lowres_predictor.initialize_from_trained_model_folder(
             _LOWRES_MODEL_FOLDER, use_folds=(1,), checkpoint_name="checkpoint_final.pth"
         )
@@ -150,10 +213,9 @@ def run_live_inference(mri_path: str) -> nib.Nifti1Image:
             num_processes_preprocessing=1, num_processes_segmentation_export=1,
         )
 
-        # Stage 2: cascade fullres, conditioned on stage 1's output.
-        # Mirroring on here -- this is the pass whose boundaries actually
-        # end up in the reported measurements.
-        cascade_predictor = _make_predictor(use_mirroring=True)
+        # Stage 2: cascade fullres, conditioned on stage 1's output -- this
+        # is the pass whose boundaries end up in the reported measurements.
+        cascade_predictor = _make_predictor(use_mirroring=cascade_mirroring, device=device)
         cascade_predictor.initialize_from_trained_model_folder(
             _CASCADE_MODEL_FOLDER, use_folds=(1,), checkpoint_name="checkpoint_final.pth"
         )

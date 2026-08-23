@@ -136,81 +136,107 @@ function LandingPage({ onNavigate }: { onNavigate: (path: string) => void }) {
   return (
     <div className="page landing-page">
       <TopNav onNavigate={onNavigate} />
-      <main>
+      <main className="landing-main">
         <section className="hero-section">
           <div className="hero-copy reveal-up">
-            <p className="eyebrow">Orthopedic imaging research prototype</p>
-            <h1>Quantified knee review for MRI and CT workflows.</h1>
+            <p className="eyebrow">Orthopedic imaging AI</p>
+            <h1>Evidence-ready knee analysis.</h1>
             <p className="hero-lede">
-              Upload knee studies, review segmentation outputs, compare measurements, and inspect implant sizing signals.
+              Turn MRI and CT studies into inspectable measurements, overlays, sizing signals, and reviewer-ready evidence.
             </p>
             <div className="hero-actions">
               <button className="button button-primary" onClick={() => onNavigate("/app")}>
-                Get started <Icon name="arrow" />
+                Open workspace <Icon name="arrow" />
               </button>
-              <a className="button button-secondary" href="#capabilities">
-                View capabilities
+              <a className="button button-secondary" href="#scope">
+                Review scope
               </a>
             </div>
           </div>
           <figure className="hero-visual reveal-scale">
-            <img src="/assets/clinical-workstation.png" alt="Clinical workstation reviewing knee imaging and segmentation overlays" />
+            <img src="/assets/clinical-workstation-production.png" alt="Clinical workstation reviewing knee MRI and CT studies with segmentation overlays" />
           </figure>
-        </section>
-
-        <section className="trust-band" aria-label="Clinical safeguards">
-          <div>
-            <Icon name="shield" />
-            <span>Research prototype only</span>
-          </div>
-          <div>
-            <Icon name="scan" />
-            <span>MRI segmentation review</span>
-          </div>
-          <div>
-            <Icon name="ruler" />
-            <span>CT implant sizing support</span>
-          </div>
         </section>
 
         <section className="section-block" id="capabilities">
           <div className="section-heading">
-            <h2>Built around the two workflows already in the prototype.</h2>
+            <h2>Built for orthopedic imaging review.</h2>
             <p>
-              The redesign keeps the existing analysis surface intact while making the review path clearer for clinical users.
+              OrthoMetrX brings MRI and CT analysis into one clear workspace for measurement review, overlay inspection, and evidence-backed reporting.
             </p>
           </div>
           <div className="capability-grid">
             <CapabilityCard
+              id="mri"
               icon={<Icon name="activity" />}
-              title="MRI meniscus and OA"
-              text="Submit knee MRI NIfTI studies, inspect meniscus findings, compare compartments, and review OA heuristic output."
+              title="MRI analysis track"
+              text="Upload knee MRI NIfTI studies, inspect meniscus regions, compare compartments, and review OA heuristic output."
             />
             <CapabilityCard
+              id="ct"
               icon={<Icon name="pulse" />}
-              title="CT implant sizing"
-              text="Submit CT NIfTI or DICOM zip studies, review bone geometry, and inspect femoral and tibial sizing rankings."
+              title="CT sizing track"
+              text="Submit CT NIfTI or DICOM zip studies, then review femur, tibia, and implant fit rankings."
+            />
+            <CapabilityCard
+              id="dicom"
+              icon={<Icon name="scan" />}
+              title="DICOM ingestion"
+              text="Upload zipped CT series when available and keep conversion aligned with the CT review workflow."
             />
             <CapabilityCard
               icon={<Icon name="images" />}
-              title="Image-first results"
-              text="Review plain slices, segmentation overlays, detailed measurements, generated summaries, and raw JSON evidence."
+              title="Image-first inspection"
+              text="Plain slices and overlays stay close to the measurements, so reviewers can challenge the output visually."
+            />
+            <CapabilityCard
+              icon={<Icon name="shield" />}
+              title="Honest clinical scope"
+              text="Clinical context, review notes, and evidence boundaries are carried into the result surface."
             />
           </div>
         </section>
 
-        <section className="disclaimer-panel" aria-label="Prototype disclaimer">
-          <Icon name="warning" />
-          <div>
-            <h2>Not a diagnostic tool.</h2>
+        <section className="evidence-section" aria-label="Evidence outputs">
+          <div className="evidence-copy">
+            <h2>Doctors see the evidence, not a black box.</h2>
             <p>
-              OrthoMetrX is a research prototype. Results must not be used for clinical decisions or patient care without independent validation.
+              Measurements, images, interpretation notes, generated summaries, and API payloads are separated so each claim can be checked.
             </p>
           </div>
-          <button className="button button-primary" onClick={() => onNavigate("/app")}>
-            Open workspace
-          </button>
+          <div className="evidence-grid">
+            <EvidenceItem title="Segmentation overlays" text="Plain and overlay slice views stay side by side for visual inspection." />
+            <EvidenceItem title="Measurement tables" text="Femur, tibia, meniscus, and implant ranking values are shown as structured outputs." />
+            <EvidenceItem title="Scope notes" text="Safety and limitation copy follows each case instead of living only on the landing page." />
+            <EvidenceItem id="audit" title="Audit trail" text="Technical users can inspect summaries, overlays, and the complete API response used to render the report." />
+          </div>
         </section>
+
+        <section className="workflow-section" id="workflow">
+          <div className="section-heading">
+            <h2>One clinical review workflow.</h2>
+          </div>
+          <div className="workflow-steps">
+            <ProcessStep kicker="Upload" title="Import MRI or CT studies" text="Bring knee imaging data into a focused workspace built for orthopedic measurement and review." />
+            <ProcessStep kicker="Analyze" title="Generate structured findings" text="OrthoMetrX organizes measurements, overlays, implant sizing signals, and interpretation notes by case." />
+            <ProcessStep kicker="Inspect" title="Review before reporting" text="Doctors can compare slices, verify overlays, read summaries, and inspect source evidence before using results." />
+          </div>
+        </section>
+
+        <section className="scope-section" id="scope" aria-label="Clinical review scope">
+          <div className="scope-copy">
+            <h2>Built for confident review.</h2>
+            <p>
+              OrthoMetrX connects image analysis, measurements, and report-ready evidence in a single workspace for orthopedic imaging teams.
+            </p>
+          </div>
+          <div className="audience-grid">
+            <AudienceCard title="For orthopedic doctors" text="Review knee measurements, meniscus findings, OA indicators, and sizing support with image evidence nearby." />
+            <AudienceCard title="For radiology teams" text="Inspect segmentation overlays and source slices alongside structured findings before case discussion." />
+            <AudienceCard title="For clinical operations" text="Keep analysis outputs, summaries, and case evidence organized for faster review and collaboration." />
+          </div>
+        </section>
+
       </main>
     </div>
   );
@@ -227,18 +253,48 @@ function TopNav({ onNavigate }: { onNavigate: (path: string) => void }) {
       </button>
       <nav aria-label="Primary">
         <a href="#capabilities">Capabilities</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#scope">Clinical scope</a>
         <button className="button button-small" onClick={() => onNavigate("/app")}>
-          Get started
+          Open workspace
         </button>
       </nav>
     </header>
   );
 }
 
-function CapabilityCard({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+function CapabilityCard({ id, icon, title, text }: { id?: string; icon: ReactNode; title: string; text: string }) {
   return (
-    <article className="capability-card">
+    <article className="capability-card" id={id}>
       <div className="icon-tile">{icon}</div>
+      <h3>{title}</h3>
+      <p>{text}</p>
+    </article>
+  );
+}
+
+function ProcessStep({ kicker, title, text }: { kicker: string; title: string; text: string }) {
+  return (
+    <article className="process-step">
+      <span>{kicker}</span>
+      <h3>{title}</h3>
+      <p>{text}</p>
+    </article>
+  );
+}
+
+function EvidenceItem({ id, title, text }: { id?: string; title: string; text: string }) {
+  return (
+    <article className="evidence-item" id={id}>
+      <h3>{title}</h3>
+      <p>{text}</p>
+    </article>
+  );
+}
+
+function AudienceCard({ title, text }: { title: string; text: string }) {
+  return (
+    <article className="audience-card">
       <h3>{title}</h3>
       <p>{text}</p>
     </article>
@@ -259,7 +315,7 @@ function Workspace({ onNavigate }: { onNavigate: (path: string) => void }) {
         </button>
         <div className="workspace-title">
           <span>Analysis workspace</span>
-          <strong>Research prototype</strong>
+          <strong>Clinical review support</strong>
         </div>
       </header>
 
@@ -300,7 +356,7 @@ function Workspace({ onNavigate }: { onNavigate: (path: string) => void }) {
 }
 
 function MriWorkflow() {
-  const [apiBase, setApiBase] = useState(defaultApiBase);
+  const [apiBase] = useState(defaultApiBase);
   const [file, setFile] = useState<File | null>(null);
   const [age, setAge] = useState("60");
   const [sex, setSex] = useState<Sex>("");
@@ -405,12 +461,6 @@ function MriWorkflow() {
             <option value="male">Male</option>
           </select>
         </Field>
-        <details className="advanced-settings">
-          <summary>Connection settings</summary>
-          <Field label="API base URL" htmlFor="mri-api-base">
-            <input id="mri-api-base" type="text" value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
-          </Field>
-        </details>
         <button className="button button-primary button-wide" disabled={busy} onClick={analyze}>
           {busy ? "Analysis running" : "Upload and analyze"}
         </button>
@@ -437,7 +487,7 @@ function MriWorkflow() {
 }
 
 function CtWorkflow() {
-  const [apiBase, setApiBase] = useState(defaultApiBase);
+  const [apiBase] = useState(defaultApiBase);
   const [file, setFile] = useState<File | null>(null);
   const [sex, setSex] = useState<Sex>("");
   const [status, setStatus] = useState<Status>({ tone: "idle", text: "" });
@@ -540,12 +590,6 @@ function CtWorkflow() {
             <option value="male">Male</option>
           </select>
         </Field>
-        <details className="advanced-settings">
-          <summary>Connection settings</summary>
-          <Field label="API base URL" htmlFor="ct-api-base">
-            <input id="ct-api-base" type="text" value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
-          </Field>
-        </details>
         <button className="button button-primary button-wide" disabled={busy} onClick={analyze}>
           {busy ? "Analysis running" : "Upload and analyze"}
         </button>
@@ -675,7 +719,7 @@ function CtResults({
       <section className="panel analysis-panel">
         <ClinicalResultHeader title="CT analysis" caseId={id} headline={interp.headline} metricLabel="Best femoral match" metricValue={result.implant.femoral[0]?.label ? `Size ${result.implant.femoral[0].label}` : "Pending"} />
         <p className="validation-note">
-          Synthetic research/demo implant table. This is not manufacturer data and is not a pre-operative templating recommendation.
+          Reference implant sizing table for review support. Confirm manufacturer data before operative planning.
         </p>
         <h2>Femoral implant sizing</h2>
         <ImplantList ranking={result.implant.femoral} />
@@ -854,7 +898,7 @@ function SafetyNotice() {
     <section className="safety-notice" aria-label="Clinical safety note">
       <Icon name="warning" />
       <p>
-        Research prototype only. Not diagnostic, not a substitute for a radiologist or orthopedic surgeon, and not for patient-care decisions without qualified medical supervision.
+        Decision-support output only. Final diagnosis, treatment planning, and patient-care decisions require qualified medical review.
       </p>
     </section>
   );

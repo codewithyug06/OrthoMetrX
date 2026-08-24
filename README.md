@@ -527,3 +527,4 @@ Any production path should add authentication, authorization, audit logging, enc
 ## License
 
 The model README references MIT licensing for the nnU-Net knee model documentation. Confirm licensing for all datasets, model weights, third-party dependencies, and sample imaging data before redistribution or production use.
+
